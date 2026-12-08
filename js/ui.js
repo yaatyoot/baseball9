@@ -132,6 +132,16 @@
     }
     $("#modeBtn").textContent = mode === "manual" ? "手動 ▶ 自動" : "自動 ▶ 手動";
     $("#modeBtn").classList.toggle("on", mode === "auto");
+    // 9 Innings風のスコア表示
+    const ABBR = { hawks: "SB", buffaloes: "ORX" };
+    const setRow = (el, sd, i) => { el.querySelector(".ab").textContent = ABBR[sd.team.key] || sd.team.short; el.querySelector(".rn").textContent = sd.runs; el.classList.toggle("bat", !G.over && G.half === i); };
+    setRow($("#sbA"), a, 0); setRow($("#sbH"), h, 1);
+    $("#sbInn").textContent = G.over ? "終了" : `${G.inning}${G.half ? "▼" : "▲"}`;
+    $("#sbB").textContent = G.balls; $("#sbS").textContent = G.strikes; $("#sbO").textContent = G.outs;
+    document.querySelector(".sbBases .b1").classList.toggle("on", !!G.bases[0]);
+    document.querySelector(".sbBases .b2").classList.toggle("on", !!G.bases[1]);
+    document.querySelector(".sbBases .b3").classList.toggle("on", !!G.bases[2]);
+    $("#game").classList.toggle("manual", mode === "manual");
   }
 
   // ---------------- 一球速報 ----------------
@@ -323,7 +333,7 @@
 
   // ---- 手動：打撃（タップでスイング、スワイプで打ち分け） ----
   async function manualBat(token) {
-    setFeed(false);
+    setFeed(false); closePitchMenu(true);
     ui.showAim = false; inp.mode = "bat";
     $("#hint").textContent = "タップでスイング／上下左右にスワイプで打ち分け";
     renderPanelBat();
@@ -361,18 +371,14 @@
   }
 
   function renderPanelBat() {
-    const st = G.strategy;
-    const nm = { bunt: "バント", steal: "盗塁", hitrun: "エンドラン" };
-    $("#panel").innerHTML = `<div class="ptitle"><span>攻撃中 ${st ? "／作戦：" + nm[st] : ""}</span><span>${G.off.team.short}</span></div>
-      <div class="prow">
-        <button class="pbtn ${ui.power ? "sel" : ""}" id="powerBtn" style="flex-basis:30%">${ui.power ? "強振 ON" : "強振 OFF"}<small>当たれば飛ぶ</small></button>
-        <button class="pbtn ${st === "bunt" ? "sel" : ""}" data-st="bunt">バント</button>
-        <button class="pbtn ${st === "steal" ? "sel" : ""}" data-st="steal" ${G.bases[0] || G.bases[1] ? "" : "disabled"}>盗塁</button>
-        <button class="pbtn ${st === "hitrun" ? "sel" : ""}" data-st="hitrun" ${G.bases[0] ? "" : "disabled"}>エンドラン</button>
-      </div>`;
-    $("#powerBtn").onclick = () => { ui.power = !ui.power; renderPanelBat(); };
-    $$("#panel [data-st]").forEach(b => b.onclick = () => { G.setStrategy(G.strategy === b.dataset.st ? null : b.dataset.st); renderPanelBat(); });
+    // 強振だけ画面に出す。バント・盗塁・エンドランは MENU の中
+    const f = $("#powerFab");
+    f.classList.add("show"); f.classList.toggle("sel", !!ui.power);
+    f.textContent = ui.power ? "強振\nON" : "強振";
+    f.onclick = e => { e.stopPropagation(); ui.power = !ui.power; renderPanelBat(); };
+    f.onpointerdown = e => e.stopPropagation();
   }
+  function hideBatUI() { $("#powerFab").classList.remove("show"); }
 
   // ---- 手動：投球（球種を選び、指を置いて狙い、離すと投げる） ----
   let pitchUIRefresh = null;
@@ -380,19 +386,21 @@
     const el = $("#ptCourse"); if (el && G && !G.over) el.textContent = E.courseName(ui.aim.x, ui.aim.y, G.batter.bats);
   }
   async function manualPitch(token) {
-    setFeed(false);
+    setFeed(false); hideBatUI();
     G.cpuOffense();
     renderScore(); updateBoard();
     if (G.over) return;
     if (!(ui.pitchSel === "ストレート" || G.pitcher.pitches.some(x => x.name === ui.pitchSel))) ui.pitchSel = "ストレート";
-    ui.showAim = true; inp.mode = "pitch";
-    $("#hint").textContent = "指を置いて狙いを動かし、離すと投球";
+    // まず球種を選ぶ（円形メニュー）→ 指を置いて狙い、離すと投げる
+    ui.showAim = false; inp.mode = null;
+    $("#hint").textContent = "球種を選んでください";
     await new Promise(res => {
       throwWaiter = () => { throwWaiter = null; res(); };
       pitchUIRefresh = () => renderPanelPitch();
-      pitchUIRefresh();
+      openPitchMenu();
     });
     pitchUIRefresh = null; inp.mode = null;
+    closePitchMenu(true);
     if (token !== runToken) return;
     ui.showAim = false;
     $("#hint").textContent = "";
@@ -404,14 +412,35 @@
     if (token !== runToken) return;
     await resolveAndShow(pt, null, null, true);
   }
-  function renderPanelPitch() {
-    const p = G.pitcher;
-    const types = [{ name: "ストレート", brk: 0 }, ...p.pitches];
-    const ps = G.ps(p);
-    $("#panel").innerHTML = `<div class="ptitle"><span>守備中：${p.name}　${ps.pc}球</span><span id="ptCourse">${E.courseName(ui.aim.x, ui.aim.y, G.batter.bats)}</span></div>
-      <div class="prow" id="ptypes">${types.map(t => `<button class="pbtn ${ui.pitchSel === t.name ? "sel" : ""}" data-t="${t.name}">${t.name}<small>${t.brk ? "変化" + t.brk : p.velo + "km"}</small></button>`).join("")}</div>`;
-    $$("#ptypes [data-t]").forEach(b => b.onclick = () => { ui.pitchSel = b.dataset.t; renderPanelPitch(); });
+  // 円形の球種メニュー：中央に直球、上・左・右・下に変化球。ゲージは変化量（直球は球速）
+  function gaugeHTML(n) { n = clamp(Math.round(n), 0, 10); let h = ""; for (let i = 0; i < 10; i++) h += `<i class="${i < n ? "on" : ""}"></i>`; return `<span class="pg">${h}</span>`; }
+  function openPitchMenu() {
+    const p = G.pitcher, m = $("#pmenu");
+    const slots = [[0, -96], [-104, 0], [104, 0], [0, 96]];
+    let html = `<div class="ring"></div><button class="ctr ${ui.pitchSel === "ストレート" ? "sel" : ""}" data-t="ストレート" style="left:0;top:0">ストレート${gaugeHTML((p.velo - 128) / 3)}<small style="display:block;font-size:11px">${p.velo}km</small></button>`;
+    p.pitches.slice(0, 4).forEach((t, i) => {
+      html += `<button class="opt ${ui.pitchSel === t.name ? "sel" : ""}" data-t="${t.name}" style="left:${slots[i][0]}px;top:${slots[i][1]}px">${t.name}${gaugeHTML(t.brk / 7 * 10)}</button>`;
+    });
+    m.innerHTML = html; m.classList.add("on");
+    $("#pchip").classList.remove("on");
+    inp.mode = null; ui.showAim = false;
+    m.querySelectorAll("button").forEach(b => {
+      b.onpointerdown = e => e.stopPropagation();
+      b.onclick = e => { e.stopPropagation(); ui.pitchSel = b.dataset.t; closePitchMenu(); };
+    });
   }
+  function closePitchMenu(all) {
+    $("#pmenu").classList.remove("on");
+    const chip = $("#pchip");
+    if (all) { chip.classList.remove("on"); return; }
+    chip.textContent = `${ui.pitchSel} ▲ 球種を変える`;
+    chip.classList.add("on");
+    chip.onpointerdown = e => e.stopPropagation();
+    chip.onclick = e => { e.stopPropagation(); openPitchMenu(); };
+    ui.showAim = true; inp.mode = "pitch";
+    $("#hint").textContent = "指を置いて狙いを動かし、離すと投球";
+  }
+  function renderPanelPitch() { if ($("#pmenu").classList.contains("on")) openPitchMenu(); }
 
   // ---- 一球の結果：エンジンで決めて、3Dで見せる ----
   async function resolveAndShow(pt, swing, timing, cpuBat) {
@@ -514,6 +543,11 @@
   $("#modeBtn").onclick = () => switchMode(mode === "manual" ? "auto" : "manual");
   $("#feedBtn").onclick = () => { if (mode === "auto") return; setFeed(!$("#feed").classList.contains("on")); renderFeed(true); };
   $("#menuBtn").onclick = () => openMenu();
+  $("#feed").addEventListener("click", () => { if (mode === "manual") setFeed(false); });
+  $("#menuFab").onpointerdown = e => e.stopPropagation();
+  $("#changeFab").onpointerdown = e => e.stopPropagation();
+  $("#menuFab").onclick = e => { e.stopPropagation(); openMenu(); };
+  $("#changeFab").onclick = e => { e.stopPropagation(); openTactics(); };
   $("#tacticBtn").onclick = () => openTactics();
 
   function sheet(html) { $("#sheetIn").innerHTML = html + `<button class="close" id="sheetClose">閉じる</button>`; $("#sheet").classList.add("on"); $("#sheetClose").onclick = closeSheet; }
@@ -521,10 +555,24 @@
   $("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") closeSheet(); });
 
   function openMenu() {
-    sheet(`<h3>メニュー</h3>
+    if (!G) return;
+    const offense = !G.over && G.half === userSide && mode === "manual";
+    const st = G.strategy;
+    const stBtns = offense ? `<div class="grp">作戦（次の球）</div><div class="prow">
+        <button class="pbtn ${st === "bunt" ? "sel" : ""}" data-st="bunt">バント</button>
+        <button class="pbtn ${st === "steal" ? "sel" : ""}" data-st="steal" ${G.bases[0] || G.bases[1] ? "" : "disabled"}>盗塁</button>
+        <button class="pbtn ${st === "hitrun" ? "sel" : ""}" data-st="hitrun" ${G.bases[0] ? "" : "disabled"}>エンドラン</button></div>` : "";
+    sheet(`<h3>メニュー</h3>${stBtns}
+      <button class="li" id="mMode">${mode === "manual" ? "自動で進める（一球速報）" : "手動に戻す"}</button>
+      <button class="li" id="mFeed">一球速報を見る</button>
+      <button class="li" id="mTactic">采配・選手交代</button>
       <button class="li" id="mLineup">両チームのオーダー</button>
       <button class="li" id="mFace">選手の顔</button>
       <button class="li" id="mQuit">試合をやめてタイトルへ</button>`);
+    $$("#sheetIn [data-st]").forEach(b => b.onclick = () => { G.setStrategy(G.strategy === b.dataset.st ? null : b.dataset.st); closeSheet(); });
+    $("#mMode").onclick = () => { closeSheet(); switchMode(mode === "manual" ? "auto" : "manual"); };
+    $("#mFeed").onclick = () => { closeSheet(); setFeed(true); renderFeed(true); };
+    $("#mTactic").onclick = () => openTactics();
     $("#mLineup").onclick = () => openLineups();
     $("#mFace").onclick = () => openFaces(userSide);
     $("#mQuit").onclick = () => { closeSheet(); runToken++; G = null; if (view) { view.dispose(); view = null; } show("title"); initTitle(); };

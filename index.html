@@ -87,7 +87,7 @@ select { width: 100%; font: inherit; font-size: 16px; padding: 12px; border-radi
 #info2 { position: absolute; right: 8px; top: 8px; font-size: 12px; background: rgba(0,0,0,.45); padding: 4px 8px; border-radius: 8px; pointer-events: none; text-align: right; }
 #hint { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 12px; color: #fff; text-shadow: 0 1px 3px #000; pointer-events: none; }
 #feed { position: absolute; inset: 0; background: var(--bg); overflow-y: auto; padding: 8px 12px 20px; display: none; font-size: 14px; }
-#feed.on { display: block; }
+#feed.on { display: block; z-index: 6; padding-bottom: 56px; }
 .fl { padding: 5px 0; border-bottom: 1px solid #1a2c40; line-height: 1.45; }
 .fl.inning { color: var(--accent); font-weight: 800; padding-top: 12px; border-bottom: 0; }
 .fl.batter { color: var(--dim); font-size: 13px; }
@@ -109,6 +109,48 @@ select { width: 100%; font: inherit; font-size: 16px; padding: 12px; border-radi
 #toolbar { display: flex; gap: 6px; padding: 6px 10px 8px; background: #08131f; border-top: 1px solid var(--line); }
 #toolbar button { flex: 1; border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 10px 2px; font-size: 13px; font-weight: 700; }
 #toolbar button.on { color: var(--accent); border-color: var(--accent); }
+
+
+/* ---- 打撃・投球画面（9 Innings風） ---- */
+#sbox { position: absolute; right: 6px; top: 6px; z-index: 4; display: flex; gap: 0; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
+.sbT { display: flex; flex-direction: column; gap: 2px; }
+.sbRow { display: flex; align-items: center; width: 108px; height: 22px; padding: 0 6px 0 4px; background: linear-gradient(#ffffff, #d9dde2); color: #111; font-weight: 900; font-size: 15px; border-radius: 4px 0 0 4px; }
+.sbRow .arw { width: 12px; font-style: normal; font-size: 10px; color: #444; visibility: hidden; }
+.sbRow.bat .arw { visibility: visible; }
+.sbRow .ab { flex: 1; letter-spacing: .5px; }
+.sbRow .rn { font-variant-numeric: tabular-nums; }
+.sbR { display: flex; flex-direction: column; justify-content: space-between; background: rgba(20,24,30,.92); color: #fff; padding: 2px 8px; border-radius: 0 4px 4px 0; min-width: 86px; }
+.sbInn { display: flex; align-items: center; justify-content: space-between; font-weight: 900; font-size: 15px; height: 20px; }
+.sbBases { position: relative; width: 34px; height: 18px; }
+.sbBases i { position: absolute; width: 9px; height: 9px; transform: rotate(45deg); background: #6b737d; }
+.sbBases .b2 { left: 12px; top: 1px; } .sbBases .b3 { left: 3px; top: 8px; } .sbBases .b1 { left: 21px; top: 8px; }
+.sbBases i.on { background: #ffffff; }
+.sbBso { display: flex; align-items: baseline; gap: 2px; font-weight: 900; font-size: 16px; height: 22px; }
+.sbBso small { font-size: 10px; color: #c8ccd2; margin-right: 5px; font-weight: 700; }
+.sbBso .g { color: #48d17a; } .sbBso .y { color: #ffd34d; } .sbBso .r { color: #ff5252; }
+#info2 { top: 56px !important; }
+#info, #info2 { font-size: 11px !important; }
+/* 円形の球種メニュー */
+#pmenu { position: absolute; left: 50%; top: 52%; width: 0; height: 0; z-index: 5; display: none; }
+#pmenu.on { display: block; }
+#pmenu .ring { position: absolute; left: -82px; top: -82px; width: 164px; height: 164px; border-radius: 50%; border: 6px solid rgba(30,30,30,.75); pointer-events: none; }
+#pmenu button { position: absolute; transform: translate(-50%, -50%); border: 0; color: #111; font-weight: 900; box-shadow: 0 3px 6px rgba(0,0,0,.5); }
+#pmenu .opt { width: 118px; height: 46px; border-radius: 10px; background: linear-gradient(#ffffff, #d7dbe0); font-size: 15px; padding: 4px 6px 0; }
+#pmenu .ctr { width: 104px; height: 104px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #ffffff, #e6e6e6 60%, #c9c9c9); font-size: 15px; }
+#pmenu .ctr::before, #pmenu .ctr::after { content: ""; position: absolute; top: 12px; bottom: 12px; width: 30px; border: 2px dashed rgba(200,40,40,.55); border-radius: 50%; pointer-events: none; }
+#pmenu .ctr::before { left: -14px; border-left: 0; border-top: 0; border-bottom: 0; } #pmenu .ctr::after { right: -14px; border-right: 0; border-top: 0; border-bottom: 0; }
+#pmenu button.sel { outline: 3px solid #ffd34d; }
+.pg { display: flex; gap: 2px; justify-content: center; margin-top: 3px; }
+.pg i { width: 7px; height: 5px; background: #5a5f66; border-radius: 1px; }
+.pg i.on { background: #e53935; }
+#pchip { position: absolute; left: 50%; bottom: 50px; transform: translateX(-50%); z-index: 5; display: none; border: 0; border-radius: 16px; padding: 6px 14px; background: linear-gradient(#ffffff, #d7dbe0); color: #111; font-weight: 900; font-size: 13px; box-shadow: 0 2px 5px rgba(0,0,0,.5); }
+#pchip.on { display: block; }
+.fab2 { position: absolute; bottom: 10px; z-index: 7; border: 0; border-radius: 6px; padding: 7px 10px; background: linear-gradient(#ffffff, #d7dbe0); color: #111; font-weight: 900; font-size: 14px; letter-spacing: .5px; box-shadow: 0 2px 5px rgba(0,0,0,.5); }
+#menuFab { left: 10px; } #changeFab { right: 10px; }
+.fab { position: absolute; right: 12px; bottom: 54px; z-index: 5; width: 58px; height: 58px; border-radius: 50%; border: 3px solid #fff; background: rgba(30,34,40,.85); color: #fff; font-weight: 900; font-size: 14px; display: none; box-shadow: 0 2px 6px rgba(0,0,0,.5); white-space: pre-line; line-height: 1.1; }
+.fab.show { display: block; }
+.fab.sel { background: #e53935; border-color: #ffd34d; }
+#game.manual #panel { display: none; }
 
 /* シート */
 #sheet { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; align-items: flex-end; z-index: 10; }
@@ -159,7 +201,7 @@ td.n { text-align: left; white-space: nowrap; }
 
 <!-- 試合 -->
 <section id="game" class="screen">
-  <div id="score">
+  <div id="score" style="display:none">
     <div class="srow">
       <div class="tm" id="tmA"><i class="c"></i><span class="nm"></span><span class="r">0</span></div>
       <div class="inn" id="inn">1回表</div>
@@ -181,10 +223,25 @@ td.n { text-align: left; white-space: nowrap; }
     <div id="info2"></div>
     <div id="msg"></div><button id="reqBtn"></button>
     <div id="hint"></div>
+    <div id="sbox">
+      <div class="sbT">
+        <div class="sbRow" id="sbA"><i class="arw">▶</i><span class="ab"></span><span class="rn">0</span></div>
+        <div class="sbRow" id="sbH"><i class="arw">▶</i><span class="ab"></span><span class="rn">0</span></div>
+      </div>
+      <div class="sbR">
+        <div class="sbInn"><span id="sbInn">1▲</span><div class="sbBases"><i class="b2"></i><i class="b3"></i><i class="b1"></i></div></div>
+        <div class="sbBso"><b class="g" id="sbB">0</b><small>B</small><b class="y" id="sbS">0</b><small>S</small><b class="r" id="sbO">0</b><small>outs</small></div>
+      </div>
+    </div>
+    <div id="pmenu"></div>
+    <button id="pchip"></button>
+    <button id="powerFab" class="fab">強振</button>
+    <button id="menuFab" class="fab2">MENU</button>
+    <button id="changeFab" class="fab2">CHANGE</button>
     <div id="feed"></div>
   </div>
   <div id="panel"></div>
-  <div id="toolbar">
+  <div id="toolbar" style="display:none">
     <button id="modeBtn">手動</button>
     <button id="tacticBtn">采配</button>
     <button id="feedBtn">速報</button>
