@@ -449,7 +449,164 @@
       const hipY = hips.position.y;
       return { root, hips, spine, head, legs, arms, name: p ? p.name : "", pid: p ? p.id : null, build: { s, g }, hipY, hipX: Math.abs(legs[0].thigh.position.x), legK: hipY / 0.95 };
     }
-    return { make: o => (BODY2 ? make2(o) : make(o)) };
+    // ---- 骨入りの体（Quaternius Male_LongSleeve の FBX から）：関節で表面が伸び縮みするので継ぎ目が出ない ----
+    const BODY3 = root.PLAYER_BODY3;
+    const ARMNODE = /^(sh|el|hand|mid|fing|thA|thB)[LR]$/;
+    let skelN = 0;
+    const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+    function make3(opts) {
+      const u = uniformOf(opts.team, opts.home);
+      const p = opts.player || null;
+      const { s, g } = buildOf(p);
+      const f = faceOf(p);
+      const root = new B.TransformNode("person", scene);
+      root.scaling.setAll(s);
+      const add = m => { addShadow && addShadow(m); return m; };
+      const C = { body: hexRGB(u.body), pants: hexRGB(u.pants), under: hexRGB(u.under), sock: hexRGB(u.sock), shoe: [0.07, 0.07, 0.07], skin: hexRGB(SKIN), belt: hexRGB(u.belt), hair: hexRGB(f.hair === 2 ? "#3a2c22" : HAIR_COL[f.hair]), eye: [0.05, 0.04, 0.04], beard: [0.13, 0.1, 0.08] };
+      const gw = 1 + 0.16 * g, gl = 1 + 0.12 * g;
+      const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+      // 体格：胴は gw、脚は gl、頭はそのまま（なめらかにつなぐ）
+      const kOf = y => (gl + (gw - gl) * sm(0.6, 0.85, y)) * (1 - sm(1.45, 1.58, y)) + sm(1.45, 1.58, y);
+      const girth = (x, y, z) => { const k = kOf(y); return [x * k, y, (z - 0.02) * k + 0.02]; };
+      // 骨（変換ノード）：基準姿勢では回転なし。位置だけ持つ
+      const N = {}, MP = {};
+      const bonesList = [];
+      const skel = new B.Skeleton("sk", "sk" + (skelN++), scene);
+      for (const nd of BODY3.nodes) {
+        const wp = girth(nd.p[0], nd.p[1], nd.p[2]);
+        MP[nd.n] = wp;
+        const pp = nd.parent ? MP[nd.parent] : [0, 0, 0];
+        const t = new B.TransformNode(nd.n, scene);
+        t.parent = nd.parent ? N[nd.parent] : root;
+        t.position.set(wp[0] - pp[0], wp[1] - pp[1], wp[2] - pp[2]);
+        N[nd.n] = t;
+        const local = B.Matrix.Translation(t.position.x, t.position.y, t.position.z);
+        const bone = new B.Bone(nd.n, skel, nd.parent ? bonesList[BODY3.nodes.findIndex(q => q.n === nd.parent)] : null, local, null, local);
+        bone.linkTransformNode(t);
+        bonesList.push(bone);
+      }
+      root.onDisposeObservable.add(() => skel.dispose());
+      // 面ごとの色（基準姿勢での位置で塗り分け）
+      const V = BODY3.v, T = BODY3.t, JI = BODY3.ji, JW = BODY3.jw;
+      const nodeName = i => BODY3.nodes[i].n;
+      const beardCol = (y, x, z) => {
+        if (!f.beard || z < 0.06) return null;
+        if (f.beard === 1 && y < 1.62) return darker(C.skin, 0.82);
+        if (f.beard >= 2 && y < 1.57 && Math.abs(x) < 0.045) return C.beard;
+        if (f.beard === 3 && y > 1.6 && y < 1.62 && Math.abs(x) < 0.04 && z > 0.12) return C.beard;
+        return null;
+      };
+      const colorOf = (m, y, x, z, nn) => {
+        if (m === "Eyes") return y < 0.4 ? C.shoe : C.eye;
+        if (m === "Hair") return C.hair;
+        if (m === "Pants") return y > 0.93 ? C.belt : y < 0.24 ? C.sock : C.pants;
+        if (m === "Shirt") return ARMNODE.test(nn) && y < 1.16 ? C.under : C.body;
+        return (y > 1.5 && beardCol(y, x, z)) || C.skin;
+      };
+      const nt = T.length / 3;
+      const pos = new Float32Array(nt * 9), col = new Float32Array(nt * 12), idx = new Uint32Array(nt * 3);
+      const mi = new Float32Array(nt * 12), mw = new Float32Array(nt * 12);
+      for (let t = 0; t < nt; t++) {
+        let cx = 0, cy = 0, cz = 0;
+        for (let k = 0; k < 3; k++) { const v = T[t * 3 + k]; cx += V[v * 3]; cy += V[v * 3 + 1]; cz += V[v * 3 + 2]; }
+        const v0 = T[t * 3];
+        const rgb = colorOf(BODY3.mats[BODY3.m[t]], cy / 3, cx / 3, cz / 3, nodeName(JI[v0 * 4]));
+        for (let k = 0; k < 3; k++) {
+          const o = t * 3 + k, v = T[o];
+          const q = girth(V[v * 3], V[v * 3 + 1], V[v * 3 + 2]);
+          pos[o * 3] = q[0]; pos[o * 3 + 1] = q[1]; pos[o * 3 + 2] = q[2];
+          col[o * 4] = rgb[0]; col[o * 4 + 1] = rgb[1]; col[o * 4 + 2] = rgb[2]; col[o * 4 + 3] = 1;
+          for (let j = 0; j < 4; j++) { mi[o * 4 + j] = JI[v * 4 + j]; mw[o * 4 + j] = JW[v * 4 + j]; }
+          idx[o] = o;
+        }
+      }
+      const body = new B.Mesh("body", scene);
+      const vd = new B.VertexData(); vd.positions = pos; vd.indices = idx; vd.colors = col;
+      vd.matricesIndices = mi; vd.matricesWeights = mw;
+      const nrm = []; B.VertexData.ComputeNormals(pos, idx, nrm); vd.normals = nrm;
+      vd.applyToMesh(body);
+      body.parent = root; body.material = vcMat; body.skeleton = skel; body.numBoneInfluencers = 4;
+      body.alwaysSelectAsActiveMesh = true;
+      add(body);
+      // 小物は骨（ノード）に付ける。位置はモデル座標で指定してノードからの相対に直す
+      const at = (m, nn, x, y, z) => { const q = girth(x, y, z), b = MP[nn]; m.parent = N[nn]; m.position.set(q[0] - b[0], q[1] - b[1], q[2] - b[2]); return m; };
+      const head = N.head, spine = N.spine, chest = N.chest;
+      // まゆ（顔つき：ふつう・つり目・たれ目・太まゆ）
+      for (const sx of [-1, 1]) {
+        const br = B.MeshBuilder.CreateBox("brow", { width: 0.034, height: f.face === 3 ? 0.011 : 0.006, depth: 0.01 }, scene);
+        at(br, "head", sx * BROW.x, BROW.y, BROW.z);
+        br.rotation.z = sx * (f.face === 1 ? -0.3 : f.face === 2 ? 0.3 : 0.05);
+        br.material = mat("#2a1c12");
+      }
+      const capM = mat(u.cap);
+      if (!opts.catcherGear) {
+        const cap = add(B.MeshBuilder.CreateSphere("cap", { diameterX: 0.24, diameterY: 0.24, diameterZ: 0.26, segments: 12, slice: 0.5 }, scene));
+        at(cap, "head", 0, CAP.y, CAP.z); cap.material = capM;
+        const bm = add(B.MeshBuilder.CreateCylinder("brim", { diameter: 0.2, height: 0.012, tessellation: 14 }, scene));
+        at(bm, "head", 0, CAP.y + 0.007, CAP.z + 0.12); bm.scaling.z = 0.75; bm.rotation.x = 0.12; bm.material = mat(u.capBill);
+      } else {
+        const helm = add(B.MeshBuilder.CreateSphere("helm", { diameterX: 0.26, diameterY: 0.26, diameterZ: 0.28, segments: 12, slice: 0.5 }, scene));
+        at(helm, "head", 0, CAP.y - 0.015, CAP.z - 0.005); helm.material = capM;
+        const mask = B.MeshBuilder.CreateBox("mask", { width: 0.2, height: 0.22, depth: 0.03 }, scene);
+        at(mask, "head", 0, CAP.y - 0.075, CAP.z + 0.15); mask.material = mat("#2a2a2a", { emissive: "#050505" }); mask.visibility = 0.85;
+        const cp = add(B.MeshBuilder.CreateBox("chestP", { width: 0.34, height: 0.42, depth: 0.05 }, scene));
+        at(cp, "chest", 0, 1.22, 0.15); cp.material = mat("#1b1f2a");
+      }
+      // 袖のライン（2本）：上腕の向きに合わせた輪
+      const arms = [];
+      for (const sfx of ["L", "R"]) {
+        const a = BODY3.nodes.find(q => q.n === "sh" + sfx).p, b = BODY3.nodes.find(q => q.n === "el" + sfx).p;
+        const dir = new B.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+        [u.lines, u.lines2 || u.lines].forEach((lc, i) => {
+          const y = 1.215 - i * 0.026, t = (y - a[1]) / (b[1] - a[1]);
+          const ring = add(B.MeshBuilder.CreateCylinder("ln", { diameter: 0.1 * gl, height: 0.014, tessellation: 12 }, scene));
+          at(ring, "sh" + sfx, a[0] + (b[0] - a[0]) * t, y, a[2] + (b[2] - a[2]) * t);
+          ring.rotationQuaternion = B.Quaternion.FromUnitVectorsToRef(new B.Vector3(0, 1, 0), dir, new B.Quaternion());
+          ring.material = mat(lc);
+        });
+        arms.push({ sh: N["sh" + sfx], el: N["el" + sfx], hand: N["hand" + sfx], fing: N["fing" + sfx], mid: N["mid" + sfx], thA: N["thA" + sfx], thB: N["thB" + sfx], sfx });
+      }
+      // 手を握る（指を手のひら側へ曲げる）
+      const fist = (arm, k) => {
+        const sg = arm.sfx === "L" ? 1 : -1;
+        arm.mid.rotation.set(0, 0, sg * FIST.mid * k); arm.fing.rotation.set(0, 0, sg * FIST.fing * k);
+        arm.thA.rotation.set(0, 0, sg * FIST.th * k); arm.thB.rotation.set(0, 0, sg * FIST.th * k);
+      };
+      for (const a of arms) fist(a, 1);
+      const gloveArm = opts.player && opts.player.throws === "左" ? 1 : 0;
+      if (opts.glove) {
+        const gv = add(B.MeshBuilder.CreateSphere("g", { diameterX: 0.08, diameterY: 0.2, diameterZ: 0.16, segments: 8 }, scene));
+        const hp = MP["hand" + arms[gloveArm].sfx], fp = MP["fing" + arms[gloveArm].sfx];
+        at(gv, "hand" + arms[gloveArm].sfx, (hp[0] + fp[0]) / 2, (hp[1] + fp[1]) / 2 - 0.01, hp[2] + 0.02);
+        gv.material = mat(opts.catcherGear ? "#3a2614" : "#8a5426");
+        fist(arms[gloveArm], 0.3);
+      }
+      // 背中の名前と背番号、胸の球団名
+      if (p) {
+        const backKey = `${opts.team && opts.team.key}-${opts.home ? 1 : 0}-${p.id}`;
+        const back = textDecal("b" + backKey, 256, 256, (c, w, h) => {
+          c.textAlign = "center"; c.textBaseline = "middle";
+          c.font = "bold 34px Arial Black, Arial, sans-serif"; outlined(c, p.en || "", w / 2, 34, u.text, u.textEdge, 5);
+          c.font = "bold 150px Arial Black, Arial, sans-serif"; outlined(c, String(p.no || ""), w / 2, 150, u.text, u.textEdge, 9);
+        });
+        const bp = B.MeshBuilder.CreatePlane("back", { width: 0.27 * gw, height: 0.27 }, scene);
+        at(bp, "chest", 0, DECAL.backY, DECAL.backZ); bp.material = back;
+        const front = textDecal("f" + backKey, 256, 128, (c, w, h) => {
+          c.textAlign = "center"; c.textBaseline = "middle";
+          const txt = u.chest; c.font = `italic bold ${txt.length > 6 ? 40 : 54}px Georgia, serif`;
+          outlined(c, txt, w / 2, 46, u.text, u.textEdge, 6);
+          if (u.chestNo) { c.font = "bold 36px Arial Black, Arial, sans-serif"; outlined(c, String(p.no || ""), w * 0.3, 102, u.text, u.textEdge, 4); }
+        });
+        const fp = B.MeshBuilder.CreatePlane("front", { width: 0.28 * gw, height: 0.14 }, scene);
+        at(fp, "chest", 0, DECAL.frontY, DECAL.frontZ); fp.rotation.y = Math.PI; fp.material = front;
+      }
+      const hips = N.hips, hipY = hips.position.y;
+      const legs = ["L", "R"].map(sfx => ({ thigh: N["thigh" + sfx], knee: N["knee" + sfx], foot: N["foot" + sfx] }));
+      return { root, hips, spine, chest, head, legs, arms, fist: (i, k) => fist(arms[i], k), name: p ? p.name : "", pid: p ? p.id : null, build: { s, g }, hipY, hipX: Math.abs(legs[0].thigh.position.x), legK: hipY / 0.95 };
+    }
+    const BROW = { x: 0.036, y: 1.7, z: 0.148 }, CAP = { y: 1.7, z: 0.035 }, FIST = { mid: 0.5, fing: 1.5, th: 0.6 };
+    const DECAL = { backY: 1.2, backZ: -0.115, frontY: 1.25, frontZ: 0.165 };
+    return { make: o => (BODY3 ? make3(o) : BODY2 ? make2(o) : make(o)) };
   }
 
   root.PlayerModel = { create, uniformOf, faceOf, setFace, FACE_NAMES, HAIR_NAMES, BEARD_NAMES, UNIFORMS };

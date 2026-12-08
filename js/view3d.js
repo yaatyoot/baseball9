@@ -210,7 +210,7 @@
     }
     const GRIP_LOW = 0.05, GRIP_HIGH = 0.135, PALM = 0.05;
     function solveArm(person, arm, targetW, pole) {
-      const sp = person.spine;
+      const sp = arm.sh.parent;
       sp.computeWorldMatrix(true);
       const inv = sp.getWorldMatrix().clone().invert();
       const T = B.Vector3.TransformCoordinates(targetW, inv);   // 背骨から見た目標
