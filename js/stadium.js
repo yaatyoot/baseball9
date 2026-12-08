@@ -35,16 +35,17 @@
     const rand = rng(7);
     const turf = pk.dome;
     ctx.save();
-    ctx.fillStyle = turf ? "#3a8a3c" : "#3f8a36"; ctx.fillRect(0, 0, G.px, G.px);
+    ctx.fillStyle = "#5f9f38"; ctx.fillRect(0, 0, G.px, G.px);
     ctx.setTransform(S, 0, 0, -S, -G.x0 * S, G.px + G.z0 * S);
     const fairPath = () => {
       ctx.beginPath(); ctx.moveTo(0, 0);
       for (let i = 0; i <= 80; i++) { const a = -Math.PI / 4 + (i / 80) * Math.PI / 2; const d = fenceDist(a); ctx.lineTo(Math.sin(a) * d, Math.cos(a) * d); }
       ctx.closePath();
     };
-    const C1 = turf ? "#3d9443" : "#4c9b3f", C2 = turf ? "#357f3a" : "#3c8634";
-    // 外野とファウルゾーンの縞（中堅方向に対して横向き）
-    for (let z = -40, i = 0; z < 160; z += 5.5, i++) { ctx.fillStyle = i % 2 ? C1 : C2; ctx.fillRect(-130, z, 260, 5.5); }
+    // 9イニングス2013風：少し黄みのある緑で、縞の明暗をはっきり
+    const C1 = turf ? "#74b042" : "#78b445", C2 = turf ? "#58973a" : "#5a9a37";
+    // 外野とファウルゾーンの縞（中堅方向にのびる縦の縞）
+    for (let x = -132, i = 0; x < 132; x += 6, i++) { ctx.fillStyle = i % 2 ? C1 : C2; ctx.fillRect(x, -40, 6, 200); }
     // 内野の縞（塁線に沿った斜め）
     ctx.save();
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(30, 30); ctx.lineTo(0, 60); ctx.lineTo(-30, 30); ctx.closePath(); ctx.clip();
@@ -66,14 +67,14 @@
       ctx.globalAlpha = 1;
     };
     const GRASS_COLS = turf ? ["#2c7333", "#56ad58", "#2f6f2f", "#6abb62", "#245f2a"] : ["#2f6f28", "#5aa84b", "#356f2d", "#64b154"];
-    grains(42000, GRASS_COLS, [-95, 95, -30, 150], 0.12, 0.22);
+    grains(42000, GRASS_COLS, [-95, 95, -30, 150], 0.12, 0.07);
     // 人工芝のつなぎ目（4.5m間隔のうっすらした線）
     if (turf) {
       ctx.strokeStyle = "rgba(20,60,25,.18)"; ctx.lineWidth = 0.05;
       for (let x = -90; x < 90; x += 4.5) { ctx.beginPath(); ctx.moveTo(x, -30); ctx.lineTo(x, 150); ctx.stroke(); }
     }
     // グラウンドの縁取り（茶色）：外野フェンス沿いは広く、ファウルゾーンのスタンド沿いは細く
-    const BROWN = turf ? "#8d5b3b" : "#b58a5c";
+    const BROWN = "#c9a172";
     ctx.save();
     ctx.beginPath();
     for (let i = 0; i <= 80; i++) { const a = -Math.PI / 4 - 0.03 + (i / 80) * (Math.PI / 2 + 0.06); const d = fenceDist(a) + 2; ctx.lineTo(Math.sin(a) * d, Math.cos(a) * d); }
@@ -82,17 +83,18 @@
     ctx.beginPath(); path.forEach((p, i) => i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)); ctx.closePath();
     ctx.lineWidth = 5; ctx.strokeStyle = BROWN; ctx.lineJoin = "round"; ctx.stroke();
     ctx.restore();
-    grains(9000, ["#7a4b2e", "#9b6847", "#6e4228"], [-95, 95, 50, 130], 0.12, 0.35);
+    grains(9000, ["#b38a5c", "#d8b588", "#a98055"], [-95, 95, 50, 130], 0.12, 0.18);
     // 土：マウンドとベース周り（人工芝の球場）／内野全体（天然芝の球場）
-    const dirt = turf ? "#c29365" : "#c79a68";
-    const DIRT_COLS = ["#a97b4d", "#d6ad7d", "#bf9162", "#9e7044", "#e0bb8e", "#b48455"];
+    // 土は明るい砂色の柔らかい塗り
+    const dirt = "#d6b283";
+    const DIRT_COLS = ["#c9a272", "#e2c497", "#d0aa7a", "#dcbb8c"];
     const spots = turf
       ? [[B45, B45, 2.9], [-B45, B45, 2.9], [0, 2 * B45, 2.9], [0, MOUND, 2.74], [0, 0, 3.96]]
       : [[B45, B45, 2.9], [-B45, B45, 2.9], [0, 2 * B45, 3.0], [0, MOUND, 2.75], [0, 0, 4]];
     if (!turf) {
       ctx.save(); ctx.beginPath(); ctx.moveTo(-160, 155.76); ctx.lineTo(0, -4.24); ctx.lineTo(160, 155.76); ctx.closePath(); ctx.clip();
       ctx.beginPath(); ctx.arc(0, MOUND, 29, 0, Math.PI * 2); ctx.clip();
-      ctx.fillStyle = dirt; ctx.fillRect(-40, -10, 80, 70); grains(30000, DIRT_COLS, [-36, 36, -6, 50], 0.1, 0.55);
+      ctx.fillStyle = dirt; ctx.fillRect(-40, -10, 80, 70); grains(30000, DIRT_COLS, [-36, 36, -6, 50], 0.1, 0.25);
       ctx.restore();
       const g = 1.0;
       ctx.save(); ctx.beginPath(); ctx.moveTo(0, 2.2 * Math.SQRT2 + g); ctx.lineTo(B45 - g * 1.4, B45); ctx.lineTo(0, 2 * B45 - 2.2); ctx.lineTo(-B45 + g * 1.4, B45); ctx.closePath(); ctx.clip();
@@ -106,20 +108,21 @@
     for (const [x, z, r] of spots) {
       ctx.save(); ctx.beginPath(); ctx.arc(x, z, r, 0, Math.PI * 2); ctx.clip();
       ctx.fillStyle = dirt; ctx.fillRect(x - r, z - r, 2 * r, 2 * r);
-      grains(2200, DIRT_COLS, [x - r, x + r, z - r, z + r], 0.1, 0.55);
+      grains(2200, DIRT_COLS, [x - r, x + r, z - r, z + r], 0.1, 0.25);
       // 踏み跡（少し暗い）
-      ctx.globalAlpha = 0.12; ctx.fillStyle = "#6b4626";
+      ctx.globalAlpha = 0.06; ctx.fillStyle = "#8a6440";
       for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(x + (rand() - 0.5) * r, z + (rand() - 0.5) * r, r * 0.25, 0, Math.PI * 2); ctx.fill(); }
       ctx.globalAlpha = 1;
       ctx.restore();
       // 縁のふち（芝との境目を少し暗く）
-      ctx.strokeStyle = "rgba(60,40,20,.35)"; ctx.lineWidth = 0.06; ctx.beginPath(); ctx.arc(x, z, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "rgba(90,70,40,.2)"; ctx.lineWidth = 0.06; ctx.beginPath(); ctx.arc(x, z, r, 0, Math.PI * 2); ctx.stroke();
     }
     // ---- 白線 ----
-    ctx.strokeStyle = "#f4f4ef"; ctx.lineCap = "butt";
-    ctx.lineWidth = 0.12;
+    // 太めの白線（少しにじませる）
+    ctx.strokeStyle = "#f7f7f2"; ctx.lineCap = "butt"; ctx.shadowColor = "rgba(255,255,255,.7)"; ctx.shadowBlur = 3;
+    ctx.lineWidth = 0.2;
     for (const s of [1, -1]) { ctx.beginPath(); ctx.moveTo(s * 0.3, 0.3); ctx.lineTo(s * pk.line / Math.SQRT2, pk.line / Math.SQRT2); ctx.stroke(); }
-    ctx.lineWidth = 0.08;
+    ctx.lineWidth = 0.13;
     for (const s of [1, -1]) ctx.strokeRect(s > 0 ? 0.33 : -1.55, -0.95, 1.22, 1.83);
     ctx.beginPath(); ctx.moveTo(-0.55, -0.95); ctx.lineTo(-0.55, -3.4); ctx.lineTo(0.55, -3.4); ctx.lineTo(0.55, -0.95); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(B45 * 0.5 + 0.65, B45 * 0.5 - 0.65); ctx.lineTo(B45 + 0.65, B45 - 0.65); ctx.stroke();
@@ -155,6 +158,13 @@
         }
       }
     }
+    // 9イニングス2013風：落ち着いた紺寄りの色にして、少しぼかす（縮小して戻す）
+    c.fillStyle = "rgba(14,24,48,.32)"; c.fillRect(0, 0, W, H);
+    try {
+      const tmp = document.createElement("canvas"); tmp.width = W / 2; tmp.height = H / 2;
+      const t2 = tmp.getContext("2d"); t2.imageSmoothingEnabled = true; t2.drawImage(c.canvas, 0, 0, W / 2, H / 2);
+      c.imageSmoothingEnabled = true; c.clearRect(0, 0, W, H); c.drawImage(tmp, 0, 0, W, H);
+    } catch (e) { }
   }
 
   function build(scene, opts) {
@@ -241,7 +251,7 @@
     outer.position.set(0, -0.05, 60); outer.material = mat("outerM", dome ? "#2b2f36" : night ? "#24461f" : "#3a7a32");
 
     const mound = keep(B.MeshBuilder.CreateCylinder("mound", { diameterTop: 1.6, diameterBottom: 5.5, height: 0.25, tessellation: 40 }, scene));
-    mound.position.set(0, 0.0, MOUND); mound.material = mat("moundM", "#b8895a"); mound.receiveShadows = true;
+    mound.position.set(0, 0.0, MOUND); mound.material = mat("moundM", "#b89062"); mound.receiveShadows = true;
     const white = mat("whiteM", "#ffffff", { emissive: "#3a3a3a" });
     const plate = keep(new B.Mesh("plate", scene));
     {
@@ -324,6 +334,7 @@
     };
     // 外野フェンス：LEDのリボンビジョン（PayPayドーム）／広告入りのクッション
     const wallTex = adTexture("wallT", 128, pk.ledFence);
+    wallTex.level = 0.75;   // LEDは控えめに
     wallTex.uScale = -perim / 64;
     const wallM = new B.StandardMaterial("wallM", scene);
     wallM.diffuseTexture = wallTex; wallM.specularColor = new B.Color3(0, 0, 0);
@@ -334,8 +345,10 @@
     {
       const c = faceTex.getContext();
       c.fillStyle = "#1a1f28"; c.fillRect(0, 0, 2048, 128);
-      // 上半分：LEDの帯（広告）
-      ADS.forEach((a, i) => { c.fillStyle = a[0]; c.fillRect(i * 256, 6, 256, 50); c.fillStyle = a[1]; c.font = "bold 26px Helvetica, Arial, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(a[2], i * 256 + 128, 32); });
+      // 上半分：段のふちの照明（白い点の列）と控えめな広告
+      c.fillStyle = "#20283a"; c.fillRect(0, 6, 2048, 50);
+      ADS.forEach((a, i) => { if (i % 2) return; c.globalAlpha = 0.45; c.fillStyle = a[0]; c.fillRect(i * 256 + 40, 14, 176, 34); c.fillStyle = a[1]; c.font = "bold 20px Helvetica, Arial, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(a[2], i * 256 + 128, 32); c.globalAlpha = 1; });
+      for (let x = 4; x < 2048; x += 16) { const g = c.createRadialGradient(x, 8, 0, x, 8, 7); g.addColorStop(0, "rgba(255,255,250,1)"); g.addColorStop(1, "rgba(255,255,250,0)"); c.fillStyle = g; c.fillRect(x - 7, 1, 14, 14); }
       // 下半分：スイートの窓
       for (let x = 0; x < 2048; x += 32) { c.fillStyle = "#3b4a5c"; c.fillRect(x + 3, 66, 26, 52); c.fillStyle = "rgba(255,220,150,.35)"; c.fillRect(x + 5, 70, 22, 18); }
       faceTex.update(true); faceTex.wrapU = B.Texture.WRAP_ADDRESSMODE; faceTex.uScale = -perim / 70;
@@ -402,7 +415,7 @@
     // ---- ブルペン（両翼のファウルゾーン、ファウルライン沿い） ----
     const bullpens = [];
     {
-      const dirtM = mat("bpDirt", "#b8875a"); dirtM.zOffset = -2;
+      const dirtM = mat("bpDirt", "#b89062"); dirtM.zOffset = -2;
       for (const sx of [-1, 1]) {
         const d = [sx / Math.SQRT2, 1 / Math.SQRT2], n = [sx / Math.SQRT2, -1 / Math.SQRT2];
         const at = (u, off) => [d[0] * u + n[0] * off, d[1] * u + n[1] * off];
