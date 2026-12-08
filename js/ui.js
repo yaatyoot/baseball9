@@ -129,6 +129,14 @@
       const slot = G.off.order[G.off.bat];
       $("#info").innerHTML = `${G.off.bat + 1}番 ${E.POS_NAME[slot.pos]} <b>${b.name}</b><br>打率${b.stats ? b.stats.avg.toFixed(3).replace(/^0/, "") : "-"} ${rk("ミ", b.meet)} ${rk("パ", b.power)} ${rk("走", b.speed)}<br>今日 ${s.ab}打数${s.h}安打`;
       $("#info2").innerHTML = `投手 <b>${p.name}</b><br>${p.velo}km ${rk("制", p.control)} ${rk("ス", p.stamina)}<br>${ps.pc}球`;
+      // 打者・投手の情報は打席の最初だけ数秒出す
+      const abKey = `${G.inning}-${G.half}-${b.id}-${p.id}-${G.outs}`;
+      if (abKey !== ui.abKey) {
+        ui.abKey = abKey;
+        $("#info").classList.add("show"); $("#info2").classList.add("show");
+        clearTimeout(ui.infoTimer);
+        ui.infoTimer = setTimeout(() => { $("#info").classList.remove("show"); $("#info2").classList.remove("show"); }, 3500);
+      }
     }
     $("#modeBtn").textContent = mode === "manual" ? "手動 ▶ 自動" : "自動 ▶ 手動";
     $("#modeBtn").classList.toggle("on", mode === "auto");

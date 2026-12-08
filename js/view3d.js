@@ -27,10 +27,12 @@
     const cam = new B.FreeCamera("cam", V(0, 2.4, -5.6), scene);
     cam.minZ = 0.05; cam.maxZ = 2000; cam.fov = 0.82;
     // 打撃・投球のカメラ：本塁の後ろやや上から（打者が手前に大きく映る）
-    const BAT_CAM = { pos: V(0, 1.85, -5.4), target: V(0, 1.1, 18.4) };
+    const BAT_CAM = { pos: V(0, 1.05, -3.7), target: V(0, 0.72, 18.4), fov: 0.64 };  // 打者のすぐ後ろの低い位置（9イニングス2013風）
+    const FOV = 0.82;
     cam.position.copyFrom(BAT_CAM.pos); cam.setTarget(BAT_CAM.target);
     let camMode = "bat", shake = 0;
-    const camGoal = { pos: BAT_CAM.pos.clone(), target: BAT_CAM.target.clone(), speed: 1 };
+    const camGoal = { pos: BAT_CAM.pos.clone(), target: BAT_CAM.target.clone(), speed: 1, fov: BAT_CAM.fov };
+    cam.fov = BAT_CAM.fov;
     let camTarget = BAT_CAM.target.clone();
 
     // ---- 素材 ----
@@ -273,6 +275,7 @@
       const sp = camGoal.speed;
       cam.position = B.Vector3.Lerp(cam.position, camGoal.pos, clamp(0.12 * sp, 0, 1));
       camTarget = B.Vector3.Lerp(camTarget, camGoal.target, clamp(0.14 * sp, 0, 1));
+      cam.fov += (camGoal.fov - cam.fov) * clamp(0.12 * sp, 0, 1);
       if (shake > 0.001) { cam.position.x += (Math.random() - 0.5) * shake; cam.position.y += (Math.random() - 0.5) * shake; shake *= 0.85; }
       cam.setTarget(camTarget);
     });
@@ -282,11 +285,13 @@
     const onResize = () => engine.resize();
     window.addEventListener("resize", onResize);
 
-    function setCam(mode, pos, target, speed) { camMode = mode; camGoal.pos = pos; camGoal.target = target; camGoal.speed = speed || 1; }
+    function setCam(mode, pos, target, speed, fov) { camMode = mode; camGoal.pos = pos; camGoal.target = target; camGoal.speed = speed || 1; camGoal.fov = fov || FOV; }
+    // 縦持ちのときは打者が画面に収まるよう広角にする
+    const batFov = () => engine.getAspectRatio(cam) < 1 ? 1.1 : BAT_CAM.fov;
     function battingCam(instant) {
-      setCam("bat", BAT_CAM.pos.clone(), BAT_CAM.target.clone(), 1);
+      setCam("bat", BAT_CAM.pos.clone(), BAT_CAM.target.clone(), 1, batFov());
       if (fielders.C) fielders.C.root.setEnabled(false); // 打撃・投球中は捕手を隠して球を見やすく
-      if (instant) { cam.position.copyFrom(BAT_CAM.pos); camTarget = BAT_CAM.target.clone(); }
+      if (instant) { cam.position.copyFrom(BAT_CAM.pos); camTarget = BAT_CAM.target.clone(); cam.fov = batFov(); }
     }
 
     // ---- 投球：重力＋変化（マグヌス力）。終点はエンジンが決めたコース ----
