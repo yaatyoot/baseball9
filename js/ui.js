@@ -346,6 +346,7 @@
     if (token !== runToken) return;
     const windup = 950;
     const arrive = view ? view.throwPitch(pt, G.pitcher.throws, windup) : performance.now() + windup + pt.flight;
+    if (view && view.squareBunt && G.strategy === "bunt") setTimeout(() => { if (token === runToken) view.squareBunt(); }, windup * 0.4);
     if (!view) ui.ball2d = { pt, start: performance.now() + windup, flight: pt.flight };
     const releaseAt = arrive - pt.flight;
     window.__arrive = arrive;
@@ -407,6 +408,7 @@
     const pt = G.preparePitch({ type: ui.pitchSel, tx: ui.aim.x, ty: ui.aim.y }, 1);
     const windup = 800;
     const arrive = view ? view.throwPitch(pt, G.pitcher.throws, windup) : performance.now() + windup + pt.flight;
+    if (view && view.squareBunt && G.strategy === "bunt") setTimeout(() => { if (token === runToken) view.squareBunt(); }, windup * 0.4);
     if (!view) ui.ball2d = { pt, start: performance.now() + windup, flight: pt.flight };
     await sleep(Math.max(0, arrive - performance.now()));
     if (token !== runToken) return;

@@ -417,12 +417,15 @@
         const el = node("el", sh, rel2("el" + sfx, "sh" + sfx));
         add(piece2("el" + sfx, el, m => m === "Shirt" ? C.under : C.skin, gl));
         const hand = node("hand", el, rel2("hand" + sfx, "el" + sfx));
-        add(piece2("hand" + sfx, hand, m => m === "Shirt" ? C.under : C.skin, 1));
+        // 握りこぶし：指を縮めて厚みを出す（手首を支点）
+        const hm2 = add(piece2("hand" + sfx, hand, m => m === "Shirt" ? C.under : C.skin, 1));
+        hm2.scaling.set(1.12, 0.58, 1.25);
         arms.push({ sh, el, hand });
       }
       if (opts.glove) {
         const gv = add(B.MeshBuilder.CreateSphere("g", { diameterX: 0.15, diameterY: 0.19, diameterZ: 0.08, segments: 8 }, scene));
-        gv.parent = arms[0].hand; gv.position.set(0, -0.07, 0.03); gv.material = mat(opts.catcherGear ? "#3a2614" : "#8a5426");
+        // 左投げは右手にグラブ
+        gv.parent = arms[opts.player && opts.player.throws === "左" ? 1 : 0].hand; gv.position.set(0, -0.07, 0.03); gv.material = mat(opts.catcherGear ? "#3a2614" : "#8a5426");
       }
       // 背中の名前と背番号、胸の球団名
       if (p) {

@@ -100,7 +100,7 @@
     function stopTrail() { if (trail) { trail.dispose(); trail = null; } }
 
     // ---- 選手 ----
-    let pitcher = null, batter = null, bat = null, batTrail = null;
+    let pitcher = null, batter = null, bat = null, batTrail = null, handBall = null, dbgPitchPose = null, dbgK = null;
     let fielders = {}; let runners = [];
     let offUni = "#9aa4b5", offCap = "#333";
     const disposePerson = p => { if (p) p.root.dispose(false, false); };
@@ -172,16 +172,79 @@
       for (const l of batter.legs) { l.thigh.rotation.set(-0.25, 0, 0); l.knee.rotation.set(0.45, 0, 0); }
       batter.legs[0].thigh.position.x = -(batter.hipX || 0.12) * 1.6; batter.legs[1].thigh.position.x = (batter.hipX || 0.12) * 1.6;
       batter.spine.rotation.set(0.25, 0, 0);
-      const [L, Rr] = batter.arms;
-      L.sh.rotation.set(-0.9, 0, 0.5); L.el.rotation.set(-1.0, 0, 0);
-      Rr.sh.rotation.set(-1.1, 0, -0.3); Rr.el.rotation.set(-1.3, 0, 0);
-      if (bat) {
-        bat.mesh.parent = batter.spine;
-        bat.mesh.position.set(0, 0.6, -0.12);
-        bat.mesh.rotation.set(-0.35, 0, -0.55 * (batterLeft ? -1 : 1));
-      }
+      batMode = "swing"; buntK = 0;
+      if (bat) setBatPose(0);
+      batterHold = true;
     }
-
+    // ---- バットを両手で握る：バットの位置を決め、腕は両手がグリップに届くよう計算する（2関節のIK） ----
+    let batterHold = false;
+    const Q = B.Quaternion;
+    // スイングのキー（打者の立ち位置から見たワールド座標。+z が投手、px が本塁の方向）
+    // バットは水平に回る：捕手側を向く→本塁の方→投手の方→体の後ろへ巻きつく
+    function batKeys() {
+      const px = batterLeft ? -1 : 1;
+      return [
+        { k: V(px * 0.16, 1.38, -0.2), d: V(-px * 0.15, 1, -0.45) },    // 構え：後ろの肩の前でバットを立てる
+        { k: V(px * 0.2, 1.2, -0.05), d: V(px * 0.25, 0.35, -1) },      // 振り出し：グリップから出てヘッドが残る
+        { k: V(px * 0.3, 1.02, 0.28), d: V(px * 1, -0.08, 0.12) },      // インパクト：本塁の上で水平
+        { k: V(px * 0.12, 1.2, 0.42), d: V(-px * 0.1, 0.2, 1) },        // 振り抜き：投手の方へ
+        { k: V(-px * 0.08, 1.45, 0.18), d: V(-px * 0.6, -0.35, -0.7) }, // フォロースルー：前の肩の上から背中へ
+      ];
+    }
+    const BUNT_KEY = px => ({ k: V(px * 0.38, 1.12, 0.32), d: V(px * 1, 0.25, 0.05) });
+    let batMode = "swing", buntK = 0;
+    function setBatPose(r, lift) {
+      if (!bat || !batter) return;
+      bat.mesh.parent = null;
+      const ks = batKeys();
+      const x = clamp(r, 0, 1) * (ks.length - 1), i = Math.min(ks.length - 2, Math.floor(x)), f = x - i;
+      let A = ks[i], Bk = ks[i + 1], ff = f;
+      if (batMode === "bunt") { A = ks[0]; Bk = BUNT_KEY(batterLeft ? -1 : 1); ff = buntK; }
+      const pos = B.Vector3.Lerp(A.k, Bk.k, ff);
+      if (lift) pos.y += lift * Math.sin(r * Math.PI) * 0.12;
+      bat.mesh.position = batter.root.position.add(pos);
+      const qa = Q.Identity(), qb = Q.Identity();
+      Q.FromUnitVectorsToRef(V(0, 1, 0), A.d.normalizeToNew(), qa);
+      Q.FromUnitVectorsToRef(V(0, 1, 0), Bk.d.normalizeToNew(), qb);
+      bat.mesh.rotationQuaternion = Q.Slerp(qa, qb, ff);
+    }
+    const GRIP_LOW = 0.05, GRIP_HIGH = 0.135, PALM = 0.05;
+    function solveArm(person, arm, targetW, pole) {
+      const sp = person.spine;
+      sp.computeWorldMatrix(true);
+      const inv = sp.getWorldMatrix().clone().invert();
+      const T = B.Vector3.TransformCoordinates(targetW, inv);   // 背骨から見た目標
+      const S = arm.sh.position;
+      const r1 = arm.el.position, r2 = arm.hand.position;
+      const L1 = r1.length(), L2 = r2.length() + PALM;
+      let D = T.subtract(S); let d = D.length();
+      d = clamp(d, Math.abs(L1 - L2) + 0.01, L1 + L2 - 0.005);
+      const u = D.normalize();
+      let v = pole.subtract(u.scale(B.Vector3.Dot(pole, u)));
+      if (v.length() < 1e-4) v = V(0, -1, 0); v.normalize();
+      const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+      const E = S.add(u.scale(a)).add(v.scale(h));
+      const Hp = S.add(u.scale(d));
+      const q1 = Q.Identity();
+      Q.FromUnitVectorsToRef(r1.normalizeToNew(), E.subtract(S).normalize(), q1);
+      arm.sh.rotationQuaternion = q1;
+      // 前腕：肩の回転を戻した座標で向きを合わせる
+      const fw = Hp.subtract(E).normalize();
+      const fl = B.Vector3.Zero(); fw.rotateByQuaternionToRef(Q.Inverse(q1), fl);
+      const q2 = Q.Identity();
+      Q.FromUnitVectorsToRef(r2.normalizeToNew(), fl.normalize(), q2);
+      arm.el.rotationQuaternion = q2;
+    }
+    function holdBat() {
+      if (!batterHold || !batter || !bat || !batter.root.isEnabled()) return;
+      const rr = batterLeft ? -1 : 1;
+      const wm = bat.mesh.computeWorldMatrix(true);
+      const low = B.Vector3.TransformCoordinates(V(0, GRIP_LOW, 0), wm), high = B.Vector3.TransformCoordinates(V(0, GRIP_HIGH + (batMode === "bunt" ? buntK * 0.33 : 0), 0), wm);
+      // 下の手（投手側の手）＝右打者は左手
+      const bottom = batter.arms[rr > 0 ? 0 : 1], top = batter.arms[rr > 0 ? 1 : 0];
+      solveArm(batter, bottom, low, V(-rr * 0.3, -1, 0.1));
+      solveArm(batter, top, high, V(rr * 0.9, -0.8, -0.1));
+    }
     // ---- アニメーション管理 ----
     let timeScale = 1;
     const tasks = [];
@@ -195,6 +258,7 @@
         t.step(k);
         if (k >= 1) { tasks.splice(i, 1); t.done && t.done(); }
       }
+      holdBat();
       // ブルペンの投球（約5秒ごと）
       for (const g of bullpenGuys) {
         const k = ((now + g.t0) % 5000) / 1100;
@@ -226,9 +290,9 @@
     }
 
     // ---- 投球：重力＋変化（マグヌス力）。終点はエンジンが決めたコース ----
-    function pitchPath(pt, throws) {
+    function pitchPath(pt, throws, R0) {
       const side = throws === "左" ? 1 : -1;
-      const R = V(side * 0.55, 1.85, MOUND - 1.3);
+      const R = R0 || V(side * 0.55, 1.85, MOUND - 1.3);
       const end = zoneToWorld(pt.x, pt.y);
       const E = V(end.x, end.y, 0.2);
       const T = pt.flight / 1000;
@@ -245,16 +309,47 @@
       if (pitcher) {
         const arm = side > 0 ? pitcher.arms[0] : pitcher.arms[1];
         const lead = side > 0 ? pitcher.legs[1] : pitcher.legs[0];
-        anim(windup, k => {
+        const glove = side > 0 ? pitcher.arms[1] : pitcher.arms[0];
+        const z0 = pitcher.root.position.z, hy0 = pitcher.hipY || 0.95;
+        const pose = k => {
+          if (dbgK != null) k = dbgK;
           const up = k < 0.45 ? ease(k / 0.45) : 1 - ease((k - 0.45) / 0.55);
-          lead.thigh.rotation.x = -1.4 * up; lead.knee.rotation.x = 1.5 * up;
+          const st = k < 0.45 ? 0 : ease(Math.min(1, (k - 0.45) / 0.4));   // 踏み出し
+          lead.thigh.rotation.x = -1.4 * up - 0.5 * st; lead.knee.rotation.x = 1.5 * up + 0.2 * st;
+          pitcher.root.position.z = z0 - 0.75 * st;
+          pitcher.hips.position.y = hy0 - 0.12 * st * (pitcher.legK || 1);
           pitcher.spine.rotation.x = k > 0.6 ? 0.5 * ease((k - 0.6) / 0.4) : -0.1 * up;
-          arm.sh.rotation.x = k < 0.6 ? 1.2 * ease(k / 0.6) : 1.2 - 3.6 * ease((k - 0.6) / 0.4);
-          arm.el.rotation.x = k < 0.6 ? -1.2 * ease(k / 0.6) : -1.2 + 1.2 * ease((k - 0.6) / 0.4);
-        }, false).then(() => anim(500, k => { pitcher.spine.rotation.x = 0.5 * (1 - k); arm.sh.rotation.x = -2.4 * (1 - k); }, false));
+          // 腕はキーの間を補間：セット（胸の前で両手を合わせる）→テイクバック→振り下ろし
+          const kf = (keys) => { let i = 0; while (i < keys.length - 2 && k > keys[i + 1][0]) i++; const [k0, v0] = keys[i], [k1, v1] = keys[i + 1]; return v0 + (v1 - v0) * ease(clamp((k - k0) / (k1 - k0), 0, 1)); };
+          arm.sh.rotation.x = kf([[0, -0.5], [0.4, -0.55], [0.68, 1.3], [0.85, -1.6], [1, -2.4]]);
+          arm.el.rotation.x = kf([[0, -1.7], [0.4, -1.7], [0.68, -0.4], [0.85, -1.4], [1, -0.1]]);
+          glove.sh.rotation.x = kf([[0, -0.45], [0.4, -0.5], [0.68, -1.5], [0.85, -1.0], [1, -0.3]]);
+          glove.el.rotation.x = kf([[0, -1.7], [0.4, -1.7], [0.68, -0.3], [0.85, -1.2], [1, -1.5]]);
+        };
+        dbgPitchPose = pose;
+        anim(windup, pose, false).then(() => anim(500, k => {
+          pitcher.spine.rotation.x = 0.5 * (1 - k); arm.sh.rotation.x = -2.4 * (1 - k); arm.el.rotation.x = 0;
+          glove.sh.rotation.x = -0.3 * (1 - k); glove.el.rotation.x = -1.5 * (1 - k);
+          lead.thigh.rotation.x = -0.5 * (1 - k); lead.knee.rotation.x = 0.2 * (1 - k);
+          pitcher.root.position.z = z0 - 0.75 * (1 - k * 0.6); pitcher.hips.position.y = hy0 - 0.12 * (1 - k);
+        }, false)).then(() => wait(600)).then(() => { if (!flying) pitcher.root.position.z = z0; });
+      }
+      // 投げる手に球を持たせ、離した瞬間の手の位置から投げる
+      let path2 = path;
+      if (pitcher) {
+        const arm = side > 0 ? pitcher.arms[0] : pitcher.arms[1];
+        if (!handBall) { handBall = B.MeshBuilder.CreateSphere("hb", { diameter: 0.075, segments: 8 }, scene); handBall.material = ball.material; }
+        handBall.parent = arm.hand; handBall.position.set(0, -0.075, 0.03); handBall.setEnabled(true);
       }
       const startAt = performance.now() + windup;
       setTimeout(() => {
+        if (pitcher && handBall) {
+          handBall.computeWorldMatrix(true);
+          const H = handBall.getAbsolutePosition().clone();
+          handBall.setEnabled(false);
+          if (H.z > MOUND - 2.5 && H.y > 1.2) path2 = pitchPath(pt, throws, H);
+        }
+        const path = path2;
         ball.isVisible = true; ball.position.copyFrom(path.R); startTrail(26, 0.05);
         const spin = pt.type === "ストレート" ? 0.9 : pt.type === "カーブ" ? -0.7 : 0.6;
         anim(pt.flight, k => {
@@ -271,20 +366,38 @@
       const s = batterLeft ? -1 : 1;
       if (batTrail) { batTrail.dispose(); batTrail = null; }
       if (B.TrailMesh) { batTrail = new B.TrailMesh("batTrail", bat.tip, scene, 0.05, 22, true); batTrail.material = mat("#ffffff", { emissive: "#ffffff", alpha: 0.3 }); }
-      const lift = kind === "upper" ? 0.35 : kind === "down" ? -0.3 : 0;
+      batMode = "swing";
+      const lift = kind === "upper" ? -0.6 : kind === "down" ? 0.6 : 0;
       const sx0 = batter.spine.rotation.x;
-      return anim(330, k => {
+      const frontLeg = batter.legs[batterLeft ? 1 : 0], backLeg = batter.legs[batterLeft ? 0 : 1];
+      return anim(360, k => {
         const r = ease(k);
-        batter.root.rotation.y = s * Math.PI / 2 - s * r * 1.5;
-        batter.spine.rotation.set(sx0 - lift * r * 0.5, -s * r * 1.2, 0);
-        bat.mesh.rotation.set(-0.35 + r * (1.25 + lift), 0, (-0.55 + r * 2.6) * (batterLeft ? -1 : 1));
-        batter.legs[batterLeft ? 0 : 1].thigh.rotation.x = -0.25 - Math.sin(r * Math.PI) * 0.5;
+        // 腰と肩を回す
+        batter.root.rotation.y = s * Math.PI / 2 - s * r * 0.7;
+        batter.spine.rotation.set(sx0, -s * r * 0.75, 0);
+        setBatPose(r, lift);
+        // 後ろ足を返す
+        backLeg.thigh.rotation.x = -0.25 + Math.sin(r * Math.PI) * 0.25; backLeg.knee.rotation.x = 0.45 + r * 0.5;
+        frontLeg.knee.rotation.x = 0.45 - r * 0.3;
       }, false).then(() => {
         setTimeout(() => { if (batTrail) { batTrail.dispose(); batTrail = null; } }, 200);
         return wait(500);
       }).then(() => layoutBatter());
     }
 
+    // ---- バントの構え：体を投手に向け、上の手をバットの芯の方へ滑らせる ----
+    function squareBunt() {
+      if (!batter || !bat) return;
+      const s = batterLeft ? -1 : 1;
+      batMode = "bunt";
+      return anim(380, k => {
+        buntK = ease(k);
+        batter.root.rotation.y = s * Math.PI / 2 * (1 - 0.75 * buntK);
+        batter.hips.position.y = (batter.hipY || 0.95) - (0.07 + 0.1 * buntK) * (batter.legK || 1);
+        for (const l of batter.legs) { l.thigh.rotation.x = -0.25 - 0.35 * buntK; l.knee.rotation.x = 0.45 + 0.5 * buntK; }
+        setBatPose(0);
+      }, false);
+    }
     // ---- 当たった瞬間の演出：光・火花・画面の揺れ ----
     let sparkTex = null;
     function contactFx(strength) {
@@ -384,6 +497,8 @@
       flying = true; clearThrowLines(); clearRunners(); callMarks = [];
       const hr = A.hr;
       batter.root.setEnabled(false);
+      // 打者はバットを置いて走る：本塁の脇に転がしておく
+      if (bat) { bat.mesh.position.set(batter.root.position.x * 0.7, 0.035, 0.45); bat.mesh.rotationQuaternion = Q.RotationYawPitchRoll(batterLeft ? -2.2 : 2.2, Math.PI / 2, 0); }
       if (fielders.C) fielders.C.root.setEnabled(true);
       const rs = A.runners.map(r => { const p = makePerson(offTeam, offHome, r.player); p.name = r.name; const q = at2(r.keys, 0); p.root.position.set(q[0], 0, q[1]); runners.push(p); return { ...r, p, last: q }; });
       const fl = Object.entries(fielders).map(([k, f]) => { const q = at2(A.fielders[k], 0); f.root.position.set(q[0], k === "P" ? 0.24 : 0, q[1]); return { k, f, keys: A.fielders[k], last: q }; });
@@ -431,6 +546,7 @@
       timeScale = 1; stopTrail(); ball.isVisible = false; ballShadow.isVisible = false; clearThrowLines(); clearRunners();
       resetFielders();
       batter.root.setEnabled(true);
+      layoutBatter();
       flying = false;
       battingCam(false);
     }
@@ -478,6 +594,13 @@
       kind: "3d", setTeams, setBatter, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames,
       updateScoreboard: info => stadium.drawScoreboard(info),
       resize: onResize, isFlying: () => flying,
+      squareBunt,
+      debugPitch(k) { dbgK = k; },
+      debugBunt() { squareBunt(); },
+      debugBat(r, rot) { if (!batter || !bat) return; const sg = batterLeft ? -1 : 1; batter.root.rotation.y = sg * Math.PI / 2 - sg * r * 0.7; batter.spine.rotation.y = -sg * r * 0.75; setBatPose(r); },
+      debugGrip() { holdBat(); const wm = bat.mesh.computeWorldMatrix(true); const f = n => { n.computeWorldMatrix(true); const p = n.getAbsolutePosition(); return [p.x, p.y, p.z].map(v => +v.toFixed(3)); };
+        const g = y => { const p = B.Vector3.TransformCoordinates(V(0, y, 0), wm); return [p.x, p.y, p.z].map(v => +v.toFixed(3)); };
+        return { root: f(batter.root), hL: f(batter.arms[0].hand), hR: f(batter.arms[1].hand), eL: f(batter.arms[0].el), eR: f(batter.arms[1].el), low: g(GRIP_LOW), high: g(GRIP_HIGH), tip: g(0.85) }; },
       debugCam(c) { fielders.C && fielders.C.root.setEnabled(true); setCam("dbg", V(c[0], c[1], c[2]), V(c[3], c[4], c[5]), 5); },
       setVisible(v) { canvas.style.visibility = v ? "visible" : "hidden"; if (v) engine.resize(); },
       dispose() { window.removeEventListener("resize", onResize); engine.stopRenderLoop(); scene.dispose(); engine.dispose(); },
