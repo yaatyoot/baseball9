@@ -65,6 +65,11 @@ select { width: 100%; font: inherit; font-size: 16px; padding: 12px; border-radi
 #ov { pointer-events: none; }
 #msg { position: absolute; left: 0; right: 0; top: 16%; text-align: center; font-size: 30px; font-weight: 900; text-shadow: 0 2px 6px #000, 0 0 2px #000; pointer-events: none; opacity: 0; transition: opacity .15s; }
 #msg.on { opacity: 1; }
+#msg.big { font-size: 46px; color: #ffd34d; letter-spacing: 2px; }
+.gamePick { display: flex; align-items: center; gap: 8px; background: var(--panel); border-radius: 12px; padding: 10px; }
+.gamePick button { border: 0; background: var(--panel2); border-radius: 10px; width: 40px; height: 44px; font-size: 16px; }
+.gamePick button:disabled { opacity: .3; }
+.gamePick div { flex: 1; font-size: 14px; line-height: 1.6; text-align: center; }
 #msg small { display: block; font-size: 15px; font-weight: 700; margin-top: 4px; }
 #info { position: absolute; left: 8px; top: 8px; font-size: 12px; background: rgba(0,0,0,.45); padding: 4px 8px; border-radius: 8px; pointer-events: none; }
 #info2 { position: absolute; right: 8px; top: 8px; font-size: 12px; background: rgba(0,0,0,.45); padding: 4px 8px; border-radius: 8px; pointer-events: none; text-align: right; }
@@ -123,8 +128,8 @@ td.n { text-align: left; white-space: nowrap; }
   <div class="lbl">あなたが操作する球団</div>
   <div class="teams" id="teamSel"></div>
 
-  <div class="lbl">先攻・後攻</div>
-  <div class="seg" id="sideSel"><button data-v="0">先攻（ビジター）</button><button data-v="1" class="sel">後攻（ホーム）</button></div>
+  <div class="lbl">試合日（日程から選ぶ）</div>
+  <div class="gamePick"><button id="prevGame">◀</button><div id="gameInfo"></div><button id="nextGame">▶</button></div>
 
   <div class="lbl">先発投手</div>
   <select id="spSel"></select>
@@ -134,8 +139,8 @@ td.n { text-align: left; white-space: nowrap; }
 
   <button class="big" id="startBtn">プレイボール</button>
   <div class="note">
-    打撃：画面に指を置いて動かすとミートカーソルが動きます。指を離した瞬間にスイング。指を置いたままなら見送りです。<br>
-    投球：球種とコースを選び、「投げる」でゲージを止めると投球。ゲージが中央に近いほど狙い通りに投げられます。<br>
+    打撃：球が来たら画面のどこでもタップでスイング。上スワイプでアッパー、下スワイプでダウン、左右のスワイプで引っ張り・流し打ち。投球前に「強振」を切り替えられます。<br>
+    投球：球種を選び、画面に指を置いて狙いを動かし、指を離すと投げます。<br>
     守備と走塁は自動です。下の「采配」から作戦・選手交代ができます。
   </div>
 </section>
@@ -182,7 +187,9 @@ td.n { text-align: left; white-space: nowrap; }
 
 <script src="data/players.js"></script>
 <script src="js/engine.js"></script>
-<script src="https://cdn.babylonjs.com/babylon.js" onerror="window.__noBabylon=true"></script>
+<script src="js/schedule.js"></script>
+<script src="vendor/babylon.js" onerror="window.__noBabylon=true"></script>
+<script src="js/stadium.js"></script>
 <script src="js/view3d.js"></script>
 <script src="js/ui.js"></script>
 </body>

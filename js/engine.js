@@ -311,8 +311,26 @@
 
       // スイング
       let contact, sweet = 0, la = null, spray = 0;
-      if (manual) {
-        const r = 0.28 + b.meet * 0.0042;             // ミートカーソルの半径
+      if (manual && swing.mode === "tap") {
+        // 9 Innings風：タイミングとスワイプの種類で打つ
+        const t = Math.abs(swing.timing);
+        const win = 40 + b.meet * 0.5;                       // ちょうど良いタイミングの幅（ms）
+        const tf = t <= win ? 1 : t >= 150 ? 0 : 1 - (t - win) / (150 - win);
+        let pc = (inZ ? 0.84 : 0.55) + (b.meet - 50) * 0.0042 - (pt.speed - 140) * 0.0045 - pt.brk * 0.022 - (Math.hypot(pt.x, pt.y) > 1.6 ? 0.15 : 0);
+        if (swing.power) pc *= 0.8;
+        contact = R.rand() < clamp(pc, 0.3, 0.97) * tf;
+        if (contact) {
+          if (R.rand() < (inZ ? 0.36 : 0.5) + (t > win ? 0.22 : 0)) res.call = "foul";
+          sweet = clamp(0.5 + R.n() * 0.22 + (b.meet - 50) * 0.004 + (1 - Math.min(1, t / win)) * 0.25 - pt.brk * 0.012 - (inZ ? 0 : 0.15), 0, 1.15);
+          const pullSign = b.bats === "左" ? 1 : -1;            // 引っ張る方向（-1=三塁線側）
+          spray = pullSign * clamp(-swing.timing / 90, -1.2, 1.2);
+          if (swing.type === "pull") spray += pullSign * 0.6;
+          if (swing.type === "oppo") spray -= pullSign * 0.6;
+          la = 3 + b.traj * 4 + R.n() * 22 + (pt.y < -0.5 ? -5 : pt.y > 0.5 ? 4 : 0) + (swing.type === "upper" ? 13 : swing.type === "down" ? -13 : 0);
+          res.power = !!swing.power;
+        }
+      } else if (manual) {
+        const r = 0.28 + b.meet * 0.0042;             // ミートカーソルの半径（旧方式）
         const d = Math.hypot(swing.cx - pt.x, swing.cy - pt.y);
         const t = Math.abs(swing.timing);
         if (d > r + BALL_R || t > 160) contact = false;
@@ -322,7 +340,7 @@
           const tf = t < 30 ? 1 : t < 90 ? 1 - (t - 30) / 120 : 0.5 - (t - 90) / 140;
           sweet = clamp(spot * 0.75 + tf * 0.45, 0, 1.15);
           if (t > 95 || spot < 0.12) { res.call = "foul"; }
-          la = 12 + (pt.y - swing.cy) / r * 28 + R.n() * 6;     // カーソルが球の下＝打球が上がる
+          la = 12 + (pt.y - swing.cy) / r * 28 + R.n() * 6;
           spray = clamp(-swing.timing / 90, -1.2, 1.2) * (b.bats === "左" ? -1 : 1);
         }
       } else {
@@ -346,7 +364,7 @@
         return this.finishPitch(res);
       }
       res.call = "inplay";
-      res.batted = this.battedBall(b, sweet, la, spray, pt);
+      res.batted = this.battedBall(b, sweet, la, spray, pt, res.power);
       res.text = `${head} → ${res.batted.text}`;
       return this.finishPitch(res);
     }
@@ -367,8 +385,8 @@
     }
 
     // 打球の結果
-    battedBall(b, sweet, la, spray, pt) {
-      const ev = 125 + sweet * 40 + (b.power - 50) * 0.32 + R.n() * 5;     // 打球速度 km/h
+    battedBall(b, sweet, la, spray, pt, power) {
+      const ev = 125 + sweet * 40 + (b.power - 50) * 0.32 + R.n() * 5 + (power ? 9 : 0);     // 打球速度 km/h
       if (la == null) la = 3 + b.traj * 4 + R.n() * 24 + (pt.y < -0.5 ? -5 : pt.y > 0.5 ? 4 : 0);
       la = clamp(la, -30, 80);
       const dir = clamp(spray + R.n() * 0.25, -1.3, 1.3); // -1=三塁線 +1=一塁線

@@ -6,9 +6,16 @@
   const $$ = s => Array.from(document.querySelectorAll(s));
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
+  };
+
+  // ================= 日程 =================
+  const SCHED = Schedule.buildSchedule(TEAMS.map(t => t.key), 24);
+  const setup = { team: 0, side: 1, mode: "manual", sp: null, game: clamp(store.get("b9.nextGame", 0), 0, SCHED.length - 1) };
 
   // ================= タイトル =================
-  const setup = { team: 0, side: 1, mode: "manual", sp: null };
   function initTitle() {
     const ts = $("#teamSel");
     ts.innerHTML = "";
@@ -19,6 +26,14 @@
       b.onclick = () => { setup.team = i; initTitle(); };
       ts.appendChild(b);
     });
+    // 日程から先攻・後攻を決める
+    const g = SCHED[setup.game];
+    const myKey = TEAMS[setup.team].key;
+    setup.side = g.home === myKey ? 1 : 0;
+    const homeT = TEAMS.find(t => t.key === g.home);
+    $("#gameInfo").innerHTML = `<b>第${g.no}戦　${g.label}　${g.start}</b><br>${g.day ? "☀ デーゲーム" : "🌙 ナイター"}　${homeT.short}主催（あなたは${setup.side ? "後攻" : "先攻"}）`;
+    $("#prevGame").disabled = setup.game <= 0;
+    $("#nextGame").disabled = setup.game >= SCHED.length - 1;
     const sp = $("#spSel");
     const team = TEAMS[setup.team];
     const sps = team.players.filter(p => p.type === "pitcher" && p.role === "先発").sort((a, b) => b.ovr - a.ovr);
@@ -26,47 +41,42 @@
     setup.sp = sps[0] && sps[0].id;
     sp.onchange = () => { setup.sp = sp.value; };
   }
-  function segBind(id, key, conv) {
-    $$(`#${id} button`).forEach(b => b.onclick = () => {
-      $$(`#${id} button`).forEach(x => x.classList.remove("sel")); b.classList.add("sel");
-      setup[key] = conv ? conv(b.dataset.v) : b.dataset.v;
-    });
-  }
-  segBind("sideSel", "side", Number);
-  segBind("modeSel", "mode");
+  $("#prevGame").onclick = () => { setup.game = Math.max(0, setup.game - 1); initTitle(); };
+  $("#nextGame").onclick = () => { setup.game = Math.min(SCHED.length - 1, setup.game + 1); initTitle(); };
+  $$("#modeSel button").forEach(b => b.onclick = () => {
+    $$("#modeSel button").forEach(x => x.classList.remove("sel")); b.classList.add("sel"); setup.mode = b.dataset.v;
+  });
   initTitle();
   $("#startBtn").onclick = () => startGame();
 
   function show(id) { $$(".screen").forEach(s => s.classList.toggle("on", s.id === id)); }
 
   // ================= 試合 =================
-  let G = null, view = null, userSide = 1, mode = "manual", busy = false, autoSpeed = 1, runToken = 0;
+  let G = null, view = null, userSide = 1, mode = "manual", autoSpeed = 1, runToken = 0, gameInfo = null;
   const ov = $("#ov"), ctx = ov.getContext("2d");
   const ui = {
-    cursor: { x: 0, y: 0 }, showCursor: false,
-    target: null, pitchSel: null, showGrid: false,
-    ball2d: null, // 3Dが使えない時の球
-    lastPitch: null, lastPitchUntil: 0,
+    aim: { x: 0, y: 0 }, showAim: false, pitchSel: "ストレート",
+    ball2d: null, power: false, lastPitch: null, lastPitchUntil: 0, lastSpeed: "",
   };
 
   function startGame() {
     const my = TEAMS[setup.team], op = TEAMS[1 - setup.team];
     userSide = setup.side;
+    gameInfo = SCHED[setup.game];
     const myStarter = my.players.find(p => p.id === setup.sp) || E.autoStarter(my);
     const teams = userSide === 1 ? { away: op, home: my } : { away: my, home: op };
     const starters = [null, null]; starters[userSide] = myStarter;
     G = new E.Game({ away: teams.away, home: teams.home, starters });
+    G.log.unshift({ text: `${gameInfo.label} ${gameInfo.day ? "デーゲーム" : "ナイター"}`, kind: "info" });
     mode = setup.mode;
     show("game");
-    if (!view) {
-      if (!window.__noBabylon && window.View3D) view = View3D.create($("#c3d"));
-      if (!view) view = null;
-    }
+    if (view) { view.dispose(); view = null; }
+    if (!window.__noBabylon && window.View3D) view = View3D.create($("#c3d"), { night: !gameInfo.day });
     resizeOv();
     lastHalfKey = null;
     setTeamsIn3D(true);
     renderScore();
-    renderFeed();
+    renderFeed(true);
     loop();
   }
 
@@ -75,11 +85,25 @@
     if (!view || !G || G.over) return;
     const key = G.inning + "-" + G.half;
     if (force || key !== lastHalfKey) {
-      const d = G.def.team, o = G.off.team;
-      view.setTeams(d.color, d.color2, o.color, o.color2);
+      view.setTeams({ team: G.def.team, home: G.half === 0 }, { team: G.off.team, home: G.half === 1 });
+      const names = {};
+      for (const o of G.def.order) if (o.pos !== "DH") names[o.pos] = o.player.name;
+      names.P = G.def.pitcher.name;
+      view.setFielderNames(names);
       lastHalfKey = key;
     }
     view.setBatterSide(G.batter.bats);
+    updateBoard();
+  }
+  function updateBoard() {
+    if (!view || !G) return;
+    const b = G.over ? null : G.batter;
+    view.updateScoreboard({
+      teams: G.side.map(s => ({ name: s.team.key === "hawks" ? "HAWKS" : s.team.key === "buffaloes" ? "ORIX" : s.team.short, runs: s.runs, hits: s.hits })),
+      lines: G.side.map(s => s.lineScore),
+      batter: b ? b.name : "", sub: b ? `${E.POS_NAME[G.off.order[G.off.bat].pos]}　打率${b.stats ? b.stats.avg.toFixed(3).replace(/^0/, "") : "-"}　${b.stats ? b.stats.hr : 0}本` : "",
+      bso: G.over ? "" : `B${G.balls} S${G.strikes} O${G.outs}`, pitch: ui.lastSpeed,
+    });
   }
 
   // ---------------- スコア表示 ----------------
@@ -108,8 +132,7 @@
   function renderFeed(force) {
     const f = $("#feed");
     if (!force && feedShown === G.log.length) return;
-    const items = G.log.slice(-250).reverse();
-    f.innerHTML = items.map(l => `<div class="fl ${l.kind}">${escapeHtml(l.text)}</div>`).join("");
+    f.innerHTML = G.log.slice(-250).reverse().map(l => `<div class="fl ${l.kind}">${escapeHtml(l.text)}</div>`).join("");
     feedShown = G.log.length;
   }
   function escapeHtml(s) { return s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])); }
@@ -121,15 +144,16 @@
 
   // ---------------- メッセージ ----------------
   let msgTimer = 0;
-  function flash(text, sub, ms) {
+  function flash(text, sub, ms, big) {
     const m = $("#msg");
+    m.classList.toggle("big", !!big);
     m.innerHTML = escapeHtml(text) + (sub ? `<small>${escapeHtml(sub)}</small>` : "");
     m.classList.add("on");
     clearTimeout(msgTimer);
     msgTimer = setTimeout(() => m.classList.remove("on"), ms || 1100);
   }
 
-  // ================= オーバーレイ（ゾーン・カーソル） =================
+  // ================= オーバーレイ（ゾーン・狙い・選手名） =================
   function resizeOv() {
     const r = $("#stage").getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
@@ -143,9 +167,9 @@
     const r = $("#stage").getBoundingClientRect();
     if (view) {
       const z = view.zoneRect();
-      if (z && isFinite(z.left) && z.right - z.left > 20) return z;
+      if (z && isFinite(z.left) && z.right - z.left > 8) return z;
     }
-    const w = r.width * 0.36, h = w * 1.2, cx = r.width / 2, cy = r.height * 0.6;
+    const w = r.width * 0.2, h = w * 1.2, cx = r.width / 2, cy = r.height * 0.66;
     return { left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2 };
   }
   function z2s(x, y) {
@@ -158,105 +182,96 @@
     ctx.clearRect(0, 0, r.width, r.height);
     if (!G || $("#feed").classList.contains("on")) { requestAnimationFrame(drawOverlay); return; }
     const c = z2s(0, 0);
-    // 2D時の簡易背景
     if (!view) {
-      ctx.fillStyle = "#b5835a"; ctx.beginPath(); ctx.ellipse(r.width / 2, r.height * 0.28, 28, 8, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#fff"; ctx.fillRect(r.width / 2 - 6, r.height * 0.22, 12, 22);
+      ctx.fillStyle = "#b5835a"; ctx.beginPath(); ctx.ellipse(r.width / 2, r.height * 0.3, 28, 8, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.fillRect(r.width / 2 - 6, r.height * 0.24, 12, 22);
     }
-    // ストライクゾーン
-    const showZone = mode === "manual";
-    if (showZone) {
-      ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 2;
+    // 投球：ゾーンと狙い
+    if (ui.showAim) {
+      ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 1.5;
       ctx.strokeRect(c.x - c.sx, c.y - c.sy, c.sx * 2, c.sy * 2);
       ctx.strokeStyle = "rgba(255,255,255,0.3)"; ctx.lineWidth = 1;
       for (const t of [-1 / 3, 1 / 3]) {
         ctx.beginPath(); ctx.moveTo(c.x + t * c.sx, c.y - c.sy); ctx.lineTo(c.x + t * c.sx, c.y + c.sy); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(c.x - c.sx, c.y + t * c.sy); ctx.lineTo(c.x + c.sx, c.y + t * c.sy); ctx.stroke();
       }
+      const p = z2s(ui.aim.x, ui.aim.y);
+      ctx.strokeStyle = "#ffcc33"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(6, c.sx * 0.28), 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(p.x - 7, p.y); ctx.lineTo(p.x + 7, p.y); ctx.moveTo(p.x, p.y - 7); ctx.lineTo(p.x, p.y + 7); ctx.stroke();
     }
-    // 投球：狙うコースの格子
-    if (ui.showGrid) {
-      const G5 = E.GRID;
-      for (let ix = 0; ix < 5; ix++) for (let iy = 0; iy < 5; iy++) {
-        const p = z2s(G5[ix], G5[iy]);
-        const inner = ix > 0 && ix < 4 && iy > 0 && iy < 4;
-        ctx.fillStyle = inner ? "rgba(255,255,255,0.10)" : "rgba(79,195,247,0.10)";
-        ctx.fillRect(p.x - c.sx * 0.3, p.y - c.sy * 0.3, c.sx * 0.6, c.sy * 0.6);
-      }
-      if (ui.target) {
-        const p = z2s(ui.target.x, ui.target.y);
-        ctx.strokeStyle = "#ffcc33"; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(p.x, p.y, c.sx * 0.28, 0, Math.PI * 2); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(p.x - 8, p.y); ctx.lineTo(p.x + 8, p.y); ctx.moveTo(p.x, p.y - 8); ctx.lineTo(p.x, p.y + 8); ctx.stroke();
-      }
-    }
-    // ミートカーソル
-    if (ui.showCursor && G && !G.over) {
-      const b = G.batter, rr = 0.28 + b.meet * 0.0042;
-      const p = z2s(ui.cursor.x, ui.cursor.y);
-      ctx.fillStyle = "rgba(255,230,80,0.28)"; ctx.strokeStyle = "rgba(255,230,80,0.95)"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.ellipse(p.x, p.y, rr * c.sx, rr * c.sy, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "rgba(255,120,40,0.95)";
-      ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill();
-    }
-    // 2D時のボール
+    // 3Dが使えない時のボール
     if (!view && ui.ball2d) {
       const bb = ui.ball2d, now = performance.now();
       const k = clamp((now - bb.start) / bb.flight, 0, 1);
       if (now >= bb.start && now < bb.start + bb.flight + 200) {
-        const sx = r.width / 2, sy = r.height * 0.25;
-        const bx = bb.pt.x - bb.pt.dx + bb.pt.dx * k * k, by = bb.pt.y - bb.pt.dy + bb.pt.dy * k * k;
-        const e = z2s(bx, by);
-        const x = sx + (e.x - sx) * k, y = sy + (e.y - sy) * k;
-        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, y, 3 + 9 * k, 0, Math.PI * 2); ctx.fill();
+        const sx = r.width / 2, sy = r.height * 0.28;
+        const e = z2s(bb.pt.x - bb.pt.dx + bb.pt.dx * k * k, bb.pt.y - bb.pt.dy + bb.pt.dy * k * k);
+        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(sx + (e.x - sx) * k, sy + (e.y - sy) * k, 2 + 6 * k, 0, Math.PI * 2); ctx.fill();
       }
     }
-    // 直前の球の到達点
-    if (ui.lastPitch && performance.now() < ui.lastPitchUntil && mode === "manual") {
+    // 直前の球の到達点（投球中のみ）
+    if (ui.lastPitch && performance.now() < ui.lastPitchUntil && mode === "manual" && ui.showAim) {
       const p = z2s(ui.lastPitch.x, ui.lastPitch.y);
-      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.fillStyle = "rgba(255,255,255,.35)";
-      ctx.beginPath(); ctx.arc(p.x, p.y, E.BALL_R * c.sx * 1.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.fillStyle = "rgba(255,255,255,.35)";
+      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, E.BALL_R * c.sx), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    // 打球中の選手名
+    if (view) {
+      ctx.font = "bold 11px -apple-system, sans-serif"; ctx.textAlign = "center";
+      for (const l of view.nameLabels()) {
+        ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,.7)"; ctx.strokeText(l.text, l.x, l.y);
+        ctx.fillStyle = l.side === "def" ? "#ffffff" : "#ffd34d"; ctx.fillText(l.text, l.x, l.y);
+      }
     }
     requestAnimationFrame(drawOverlay);
   }
   requestAnimationFrame(drawOverlay);
 
-  // ================= 入力（打撃） =================
-  const touch = { active: false, lastX: 0, lastY: 0, releasedAt: null };
+  // ================= 入力 =================
   const stage = $("#stage");
+  const inp = { mode: null, down: false, x0: 0, y0: 0, t0: 0, lastX: 0, lastY: 0, resolved: false };
+  let swingWaiter = null, throwWaiter = null;
   stage.addEventListener("pointerdown", e => {
-    if (!ui.showCursor && !ui.showGrid) return;
-    if (ui.showGrid) { pickTarget(e); return; }
-    touch.active = true; touch.lastX = e.clientX; touch.lastY = e.clientY;
+    if (!inp.mode) return;
+    inp.down = true; inp.x0 = inp.lastX = e.clientX; inp.y0 = inp.lastY = e.clientY; inp.t0 = performance.now(); inp.resolved = false;
     stage.setPointerCapture && stage.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
   stage.addEventListener("pointermove", e => {
-    if (!touch.active || !ui.showCursor) return;
-    const c = z2s(0, 0);
-    ui.cursor.x = clamp(ui.cursor.x + (e.clientX - touch.lastX) / c.sx * 1.15, -2, 2);
-    ui.cursor.y = clamp(ui.cursor.y - (e.clientY - touch.lastY) / c.sy * 1.15, -2, 2);
-    touch.lastX = e.clientX; touch.lastY = e.clientY;
+    if (!inp.down) return;
+    if (inp.mode === "pitch") {
+      const c = z2s(0, 0);
+      ui.aim.x = clamp(ui.aim.x + (e.clientX - inp.lastX) / c.sx * 0.5, -2, 2);
+      ui.aim.y = clamp(ui.aim.y - (e.clientY - inp.lastY) / c.sy * 0.5, -2, 2);
+      renderPitchTitle();
+    } else if (inp.mode === "bat" && !inp.resolved) {
+      const dx = e.clientX - inp.x0, dy = e.clientY - inp.y0;
+      if (Math.hypot(dx, dy) > 24) { inp.resolved = true; batGesture(dx, dy); }
+    }
+    inp.lastX = e.clientX; inp.lastY = e.clientY;
     e.preventDefault();
   });
-  const release = e => {
-    if (!touch.active) return;
-    touch.active = false;
-    if (swingWaiter) swingWaiter(performance.now());
+  const up = e => {
+    if (!inp.down) return;
+    inp.down = false;
+    if (inp.mode === "bat" && !inp.resolved) { inp.resolved = true; batGesture(e.clientX - inp.x0, e.clientY - inp.y0); }
+    else if (inp.mode === "pitch" && throwWaiter) throwWaiter();
   };
-  stage.addEventListener("pointerup", release);
-  stage.addEventListener("pointercancel", () => { touch.active = false; });
-  let swingWaiter = null;
+  stage.addEventListener("pointerup", up);
+  stage.addEventListener("pointercancel", () => { inp.down = false; });
 
-  function pickTarget(e) {
-    const r = stage.getBoundingClientRect();
-    const c = z2s(0, 0);
-    const zx = ((e.clientX - r.left) - c.x) / c.sx, zy = -((e.clientY - r.top) - c.y) / c.sy;
-    const G5 = E.GRID;
-    const nx = G5.reduce((a, b) => Math.abs(b - zx) < Math.abs(a - zx) ? b : a);
-    const ny = G5.reduce((a, b) => Math.abs(b - zy) < Math.abs(a - zy) ? b : a);
-    ui.target = { x: nx, y: ny };
-    if (pitchUIRefresh) pitchUIRefresh();
+  // スワイプの向き→スイングの種類（指が触れた時刻をスイングの時刻とする）
+  function batGesture(dx, dy) {
+    let type = "normal";
+    if (Math.hypot(dx, dy) > 24) {
+      if (Math.abs(dy) > Math.abs(dx)) type = dy < 0 ? "upper" : "down";
+      else {
+        const left = G.batter.bats === "左";
+        type = (dx < 0) !== left ? "pull" : "oppo"; // 右打者は左（三塁側）へのスワイプが引っ張り
+      }
+    }
+    if (swingWaiter) swingWaiter({ t: inp.t0, type });
   }
 
   // ================= メインループ =================
@@ -264,25 +279,23 @@
     const token = ++runToken;
     while (G && !G.over && token === runToken) {
       renderScore();
-      if (mode === "auto") {
-        await autoStep(token);
-      } else {
-        const userBatting = G.half === userSide;
-        if (userBatting) await manualBat(token); else await manualPitch(token);
-      }
+      if (mode === "auto") await autoStep(token);
+      else if (G.half === userSide) await manualBat(token);
+      else await manualPitch(token);
       if (token !== runToken) return;
       renderFeed();
     }
-    if (G && G.over && token === runToken) { renderScore(); renderFeed(); await sleep(1200); showResult(); }
+    if (G && G.over && token === runToken) {
+      renderScore(); renderFeed(); updateBoard();
+      setup.game = Math.min(SCHED.length - 1, SCHED.indexOf(gameInfo) + 1); store.set("b9.nextGame", setup.game);
+      await sleep(1200); showResult();
+    }
   }
-
-  function restartLoop() { loop(); }
 
   // ---- 自動 ----
   async function autoStep(token) {
     setFeed(true);
-    $("#hint").textContent = "";
-    ui.showCursor = false; ui.showGrid = false;
+    $("#hint").textContent = ""; inp.mode = null; ui.showAim = false;
     renderPanelAuto();
     const before = G.half;
     const n = autoSpeed === 3 ? 400 : 1;
@@ -300,48 +313,43 @@
     $("#toManual").onclick = () => switchMode("manual");
   }
 
-  // ---- 手動：打撃 ----
+  // ---- 手動：打撃（タップでスイング、スワイプで打ち分け） ----
   async function manualBat(token) {
     setFeed(false);
-    ui.showGrid = false; ui.showCursor = true;
-    $("#hint").textContent = "指を置いて動かす → 離すとスイング（置いたままなら見送り）";
+    ui.showAim = false; inp.mode = "bat";
+    $("#hint").textContent = "タップでスイング／上下左右にスワイプで打ち分け";
     renderPanelBat();
     G.cpuDefense();
-    renderScore();
+    renderScore(); updateBoard();
     if (G.over) return;
-    if (G.strategy === "steal" || G.strategy === "bunt" || G.strategy === "hitrun") { /* 作戦はそのまま */ }
     const sel = G.cpuPitchChoice();
     const pt = G.preparePitch(sel);
-    await sleep(500);
+    await sleep(600);
     if (token !== runToken) return;
-    const windup = 900;
+    const windup = 950;
     const arrive = view ? view.throwPitch(pt, G.pitcher.throws, windup) : performance.now() + windup + pt.flight;
     if (!view) ui.ball2d = { pt, start: performance.now() + windup, flight: pt.flight };
-    // スイング待ち
-    const released = await new Promise(res => {
+    const releaseAt = arrive - pt.flight;
+    window.__arrive = arrive;
+    const sw = await new Promise(res => {
       let done = false;
       const finish = v => { if (!done) { done = true; swingWaiter = null; res(v); } };
-      swingWaiter = t => {
-        if (t < arrive - pt.flight - 50) return; // 投球前に離した→スイングしない（構え直し）
-        finish(t);
-      };
-      const wait = () => { if (performance.now() > arrive + 170) finish(null); else if (!done) requestAnimationFrame(wait); };
-      requestAnimationFrame(wait);
+      swingWaiter = g => { if (g.t < releaseAt - 80) return; finish(g); };  // 投げる前のタップは無視
+      const tick = () => { if (done) return; if (performance.now() > arrive + 170) finish(null); else requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
     });
+    inp.mode = null;
     if (token !== runToken) return;
-    // 早いスイングは到達まで待つ
-    const now = performance.now();
-    if (now < arrive) await sleep(arrive - now);
     let swing;
     if (G.strategy === "bunt") swing = null;
-    else if (released == null) swing = { swing: false };
+    else if (!sw) swing = { swing: false };
     else {
-      swing = { swing: true, cx: ui.cursor.x, cy: ui.cursor.y, timing: released - arrive };
-      if (view) view.swing();
+      swing = { swing: true, mode: "tap", timing: sw.t - arrive, type: sw.type, power: ui.power };
+      if (view) view.swing(sw.type);
     }
-    const hk = G.inning + "-" + G.half;
-    const res = G.resolvePitch(pt, swing);
-    await showPitchResult(res, swing && swing.swing ? swing.timing : null, hk);
+    const now = performance.now();
+    if (now < arrive) await sleep(arrive - now);
+    await resolveAndShow(pt, swing, sw ? sw.t - arrive : null);
   }
 
   function renderPanelBat() {
@@ -349,97 +357,89 @@
     const nm = { bunt: "バント", steal: "盗塁", hitrun: "エンドラン" };
     $("#panel").innerHTML = `<div class="ptitle"><span>攻撃中 ${st ? "／作戦：" + nm[st] : ""}</span><span>${G.off.team.short}</span></div>
       <div class="prow">
+        <button class="pbtn ${ui.power ? "sel" : ""}" id="powerBtn" style="flex-basis:30%">${ui.power ? "強振 ON" : "強振 OFF"}<small>当たれば飛ぶ</small></button>
         <button class="pbtn ${st === "bunt" ? "sel" : ""}" data-st="bunt">バント</button>
         <button class="pbtn ${st === "steal" ? "sel" : ""}" data-st="steal" ${G.bases[0] || G.bases[1] ? "" : "disabled"}>盗塁</button>
         <button class="pbtn ${st === "hitrun" ? "sel" : ""}" data-st="hitrun" ${G.bases[0] ? "" : "disabled"}>エンドラン</button>
-        <button class="pbtn" data-st="">作戦なし</button>
       </div>`;
-    $$("#panel [data-st]").forEach(b => b.onclick = () => { G.setStrategy(b.dataset.st || null); renderPanelBat(); });
+    $("#powerBtn").onclick = () => { ui.power = !ui.power; renderPanelBat(); };
+    $$("#panel [data-st]").forEach(b => b.onclick = () => { G.setStrategy(G.strategy === b.dataset.st ? null : b.dataset.st); renderPanelBat(); });
   }
 
-  // ---- 手動：投球 ----
+  // ---- 手動：投球（球種を選び、指を置いて狙い、離すと投げる） ----
   let pitchUIRefresh = null;
+  function renderPitchTitle() {
+    const el = $("#ptCourse"); if (el && G && !G.over) el.textContent = E.courseName(ui.aim.x, ui.aim.y, G.batter.bats);
+  }
   async function manualPitch(token) {
     setFeed(false);
-    ui.showCursor = false;
     G.cpuOffense();
-    renderScore();
+    renderScore(); updateBoard();
     if (G.over) return;
-    if (!ui.pitchSel || !(ui.pitchSel === "ストレート" || G.pitcher.pitches.some(x => x.name === ui.pitchSel))) ui.pitchSel = "ストレート";
-    ui.target = ui.target || { x: 0, y: 0 };
-    ui.showGrid = true;
-    $("#hint").textContent = "球種を選び、ゾーンをタップしてコースを決める";
-    // 球種・コース選択 → 投げる
-    const gauge = await new Promise(res => {
-      pitchUIRefresh = () => renderPanelPitch(res);
+    if (!(ui.pitchSel === "ストレート" || G.pitcher.pitches.some(x => x.name === ui.pitchSel))) ui.pitchSel = "ストレート";
+    ui.showAim = true; inp.mode = "pitch";
+    $("#hint").textContent = "指を置いて狙いを動かし、離すと投球";
+    await new Promise(res => {
+      throwWaiter = () => { throwWaiter = null; res(); };
+      pitchUIRefresh = () => renderPanelPitch();
       pitchUIRefresh();
     });
-    pitchUIRefresh = null;
-    if (token !== runToken || gauge == null) return;
-    ui.showGrid = false;
+    pitchUIRefresh = null; inp.mode = null;
+    if (token !== runToken) return;
+    ui.showAim = false;
     $("#hint").textContent = "";
-    const pt = G.preparePitch({ type: ui.pitchSel, tx: ui.target.x, ty: ui.target.y }, gauge);
-    const windup = 700;
+    const pt = G.preparePitch({ type: ui.pitchSel, tx: ui.aim.x, ty: ui.aim.y }, 1);
+    const windup = 800;
     const arrive = view ? view.throwPitch(pt, G.pitcher.throws, windup) : performance.now() + windup + pt.flight;
     if (!view) ui.ball2d = { pt, start: performance.now() + windup, flight: pt.flight };
-    await sleep(arrive - performance.now());
+    await sleep(Math.max(0, arrive - performance.now()));
     if (token !== runToken) return;
-    const hk = G.inning + "-" + G.half;
-    const res = G.resolvePitch(pt, null);
-    if (view && res && (res.call === "swstrike" || res.call === "foul" || res.call === "inplay")) view.swing();
-    await showPitchResult(res, null, hk);
+    await resolveAndShow(pt, null, null, true);
   }
-
-  function renderPanelPitch(resolve) {
+  function renderPanelPitch() {
     const p = G.pitcher;
     const types = [{ name: "ストレート", brk: 0 }, ...p.pitches];
     const ps = G.ps(p);
-    $("#panel").innerHTML = `<div class="ptitle"><span>守備中：${p.name}　${ps.pc}球</span><span>${E.courseName(ui.target.x, ui.target.y, G.batter.bats)}</span></div>
-      <div class="prow" id="ptypes">${types.map(t => `<button class="pbtn ${ui.pitchSel === t.name ? "sel" : ""}" data-t="${t.name}">${t.name}<small>${t.brk ? "変化" + t.brk : p.velo + "km"}</small></button>`).join("")}</div>
-      <div class="prow" style="margin-top:6px"><button class="pbtn go" id="throwBtn">投げる</button></div>`;
-    $$("#ptypes [data-t]").forEach(b => b.onclick = () => { ui.pitchSel = b.dataset.t; renderPanelPitch(resolve); });
-    $("#throwBtn").onclick = () => runGauge(resolve);
+    $("#panel").innerHTML = `<div class="ptitle"><span>守備中：${p.name}　${ps.pc}球</span><span id="ptCourse">${E.courseName(ui.aim.x, ui.aim.y, G.batter.bats)}</span></div>
+      <div class="prow" id="ptypes">${types.map(t => `<button class="pbtn ${ui.pitchSel === t.name ? "sel" : ""}" data-t="${t.name}">${t.name}<small>${t.brk ? "変化" + t.brk : p.velo + "km"}</small></button>`).join("")}</div>`;
+    $$("#ptypes [data-t]").forEach(b => b.onclick = () => { ui.pitchSel = b.dataset.t; renderPanelPitch(); });
   }
 
-  function runGauge(resolve) {
-    $("#panel").innerHTML = `<div class="ptitle"><span>${ui.pitchSel}／${E.courseName(ui.target.x, ui.target.y, G.batter.bats)}</span><span>中央で止めると狙い通り</span></div>
-      <div class="gauge" id="gauge"><i id="gm"></i></div>
-      <div class="prow"><button class="pbtn go" id="stopBtn">止める</button></div>`;
-    const t0 = performance.now();
-    const speed = 1.25 + (100 - G.pitcher.control) * 0.012; // 制球が悪いほど速い
-    let raf, pos = 0;
-    const tick = () => {
-      const t = (performance.now() - t0) / 1000 * speed;
-      pos = (Math.sin(t * Math.PI - Math.PI / 2) + 1) / 2;
-      const m = $("#gm"); if (m) m.style.left = (pos * 100) + "%";
-      raf = requestAnimationFrame(tick);
-    };
-    tick();
-    const stop = () => {
-      cancelAnimationFrame(raf);
-      const a = Math.abs(pos - 0.5) * 2; // 0=中央
-      const g = 0.45 + a * 1.5;
-      flash(a < 0.16 ? "ナイスボール！" : a < 0.5 ? "" : "失投…", "", 700);
-      resolve(g);
-    };
-    $("#stopBtn").onclick = stop;
-    $("#gauge").onclick = stop;
-  }
-
-  // ---- 一球の結果表示 ----
-  async function showPitchResult(res, timing, hk) {
+  // ---- 一球の結果：エンジンで決めて、3Dで見せる ----
+  async function resolveAndShow(pt, swing, timing, cpuBat) {
+    const hk = G.inning + "-" + G.half;
+    const before = { bases: G.bases.slice(), batter: G.batter, logLen: G.log.length };
+    const res = G.resolvePitch(pt, swing);
     if (!res) return;
+    if (cpuBat && view && (res.call === "swstrike" || res.call === "foul" || res.call === "inplay")) view.swing("normal");
     ui.ball2d = null;
-    ui.lastPitch = { x: res.pitch.x, y: res.pitch.y }; ui.lastPitchUntil = performance.now() + 1400;
-    const pt = res.pitch;
+    ui.lastPitch = { x: pt.x, y: pt.y }; ui.lastPitchUntil = performance.now() + 1400;
+    ui.lastSpeed = `${pt.speed}km`;
     const sub = `${pt.type} ${pt.speed}km`;
     let main = { ball: "ボール", strike: "ストライク", swstrike: "空振り", foul: "ファウル", hbp: "死球", bunt: "バント" }[res.call] || "";
-    if (timing != null && res.call === "swstrike") main += Math.abs(timing) > 160 ? "" : timing < -60 ? "（早い）" : timing > 60 ? "（遅い）" : "";
+    if (timing != null && res.call === "swstrike" && Math.abs(timing) < 170) main += timing < -60 ? "（早い）" : timing > 60 ? "（遅い）" : "";
+    if (view && (res.call === "foul" || res.call === "inplay")) view.contactFx(res.batted ? clamp((res.batted.ev - 120) / 40, 0.4, 1.3) : 0.5);
     if (res.call === "inplay" && res.batted) {
       main = res.batted.text;
-      if (view && res.batted.kind !== "バント") { flash(sub, "", 600); await view.hitBall(res.batted); }
+      const newLogs = G.log.slice(before.logLen);
+      const scored = newLogs.filter(l => l.kind === "score").map(l => l.text.split(" ホームイン")[0]);
+      if (view && res.batted.kind !== "バント") {
+        const runners = [];
+        before.bases.forEach((r, i) => {
+          if (!r) return;
+          const ai = G.bases.indexOf(r);
+          const to = ai >= 0 ? ai + 1 : scored.includes(r.name) ? 4 : i + 1;
+          runners.push({ name: r.name, from: i + 1, to, speed: r.speed });
+        });
+        const bi = G.bases.indexOf(before.batter);
+        const batterTo = res.batted.bases === 4 ? 4 : bi >= 0 ? bi + 1 : scored.includes(before.batter.name) ? 4 : 1;
+        if (res.batted.bases === 4) flash("HOME RUN!", res.batted.text.replace("ホームラン！", ""), 3200, true);
+        await view.playBall(res.batted, {
+          batterName: before.batter.name, batterSpeed: before.batter.speed, batterTo, runners,
+          dp: newLogs.some(l => l.text === "併殺打"), sacFly: newLogs.some(l => l.text === "犠牲フライ"),
+        });
+      }
     }
-    // 打席の結果（三振・四球など）
     if (res.paEnd && res.call !== "inplay") {
       if (res.call === "swstrike") main = "空振り三振";
       else if (res.call === "strike") main = "見逃し三振";
@@ -448,11 +448,10 @@
       else if (res.call === "hbp") main = "デッドボール";
     }
     if (res.steal && res.call !== "inplay" && res.call !== "hbp") main += res.steal.ok ? "　盗塁成功" : "　盗塁失敗";
-    flash(main, sub, 1200);
-    renderScore(); renderFeed();
-    await sleep(res.call === "inplay" ? 1100 : 900);
-    if (!G.over && hk && hk !== G.inning + "-" + G.half) {
-      // 攻守交代の直後
+    if (!(res.batted && res.batted.bases === 4)) flash(main, sub, 1200);
+    renderScore(); renderFeed(); updateBoard();
+    await sleep(res.call === "inplay" ? 900 : 800);
+    if (!G.over && hk !== G.inning + "-" + G.half) {
       const lastInning = G.log.slice().reverse().find(l => l.kind === "inning");
       if (lastInning) { flash("チェンジ", lastInning.text, 1000); await sleep(1000); }
     }
@@ -461,10 +460,8 @@
 
   // ================= モード切替・采配 =================
   function switchMode(m) {
-    mode = m;
-    renderScore();
-    runToken++;
-    if (swingWaiter) swingWaiter = null;
+    mode = m; renderScore(); runToken++;
+    swingWaiter = null; throwWaiter = null; inp.mode = null;
     setTimeout(() => loop(), 50);
   }
   $("#modeBtn").onclick = () => switchMode(mode === "manual" ? "auto" : "manual");
@@ -481,9 +478,8 @@
       <button class="li" id="mLineup">両チームのオーダー</button>
       <button class="li" id="mQuit">試合をやめてタイトルへ</button>`);
     $("#mLineup").onclick = () => openLineups();
-    $("#mQuit").onclick = () => { closeSheet(); runToken++; G = null; show("title"); };
+    $("#mQuit").onclick = () => { closeSheet(); runToken++; G = null; if (view) { view.dispose(); view = null; } show("title"); initTitle(); };
   }
-
   function openLineups() {
     const block = s => `<div class="grp">${s.team.name}</div>` + s.order.map((o, i) => `<div class="li"><span>${i + 1}. ${E.POS_NAME[o.pos]} ${o.player.name}</span><small>ミ${o.player.meet} パ${o.player.power} 走${o.player.speed}</small></div>`).join("") +
       `<div class="li"><span>投 ${s.pitcher.name}</span><small>${G.ps(s.pitcher).pc}球</small></div>`;
@@ -534,8 +530,8 @@
     const ibb = $("#ibb"); if (ibb) ibb.onclick = () => { closeSheet(); G.intentionalWalk(); flash("敬遠", "", 900); renderScore(); renderFeed(); runToken++; setTimeout(loop, 400); };
   }
   function afterSub() {
-    closeSheet(); renderScore(); renderFeed(); setTeamsIn3D();
-    if (mode === "manual") { if (G.half !== userSide && pitchUIRefresh) pitchUIRefresh(); }
+    closeSheet(); renderScore(); renderFeed(); setTeamsIn3D(true);
+    if (mode === "manual" && G.half !== userSide && pitchUIRefresh) pitchUIRefresh();
   }
 
   // ================= 結果画面 =================
@@ -553,15 +549,16 @@
         ids.map(p => { const t = G.pitchStats.get(p.id); if (!t.bf && !t.pc) return ""; return `<tr><td class="n">${p.name}</td><td>${Math.floor(t.outs / 3)}${t.outs % 3 ? "." + t.outs % 3 : ""}</td><td>${t.pc}</td><td>${t.h}</td><td>${t.r}</td><td>${t.bb}</td><td>${t.k}</td></tr>`; }).join("") + `</table>`;
     };
     $("#result").innerHTML = `<h2>${win}</h2>
-      <div style="text-align:center;color:var(--dim)">${a.team.short} ${a.runs} - ${h.runs} ${h.team.short}</div>
+      <div style="text-align:center;color:var(--dim)">${gameInfo.label}　${a.team.short} ${a.runs} - ${h.runs} ${h.team.short}</div>
       <table><tr><th class="n"></th>${Array.from({ length: inn }, (_, i) => `<th>${i + 1}</th>`).join("")}<th>計</th><th>安</th><th>失</th></tr>${row(a)}${row(h)}</table>
       ${bat(me)}${pit(me)}${bat(G.side[1 - userSide])}${pit(G.side[1 - userSide])}
-      <button class="big" id="againBtn">もう一度</button>`;
-    $("#againBtn").onclick = () => { G = null; show("title"); initTitle(); };
+      <button class="big" id="againBtn">次の試合へ</button>`;
+    $("#againBtn").onclick = () => { G = null; if (view) { view.dispose(); view = null; } show("title"); initTitle(); };
     show("result");
   }
 
-  // デバッグ用（自動テストから操作するため）
+  // 自動テスト用
   window.__game = () => G;
   window.__ui = ui;
+  window.__inp = inp;
 })();
