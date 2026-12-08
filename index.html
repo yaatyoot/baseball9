@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BASEBALL 9">
+<meta name="theme-color" content="#0d1b2a">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<title>BASEBALL 9</title>
+<style>
+:root {
+  --bg: #0d1b2a; --panel: #13263a; --panel2: #1b3550; --line: #2c4a69; --text: #eef3f8; --dim: #9fb3c8;
+  --accent: #ffcc33; --good: #48d17a; --bad: #ff5a5a; --ball: #4fc3f7;
+  --safe-t: env(safe-area-inset-top); --safe-b: env(safe-area-inset-bottom);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+button { font: inherit; color: inherit; touch-action: manipulation; cursor: pointer; }
+.screen { position: fixed; inset: 0; display: none; flex-direction: column; padding-top: var(--safe-t); padding-bottom: var(--safe-b); }
+.screen.on { display: flex; }
+
+/* ---- タイトル ---- */
+#title { overflow-y: auto; padding-left: 16px; padding-right: 16px; }
+#title h1 { margin: 28px 0 4px; font-size: 34px; letter-spacing: 2px; text-align: center; }
+#title h1 span { color: var(--accent); }
+#title .sub { text-align: center; color: var(--dim); font-size: 13px; margin-bottom: 18px; }
+.lbl { font-size: 13px; color: var(--dim); margin: 16px 2px 8px; }
+.teams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.teamBtn { border: 2px solid transparent; border-radius: 14px; padding: 16px 8px; font-weight: 700; font-size: 16px; background: var(--panel); }
+.teamBtn .chip { display: block; height: 8px; border-radius: 4px; margin: 0 auto 10px; width: 60%; }
+.teamBtn.sel { border-color: var(--accent); background: var(--panel2); }
+.seg { display: flex; background: var(--panel); border-radius: 12px; padding: 4px; }
+.seg button { flex: 1; border: 0; background: transparent; padding: 10px; border-radius: 9px; font-size: 15px; }
+.seg button.sel { background: var(--panel2); color: var(--accent); font-weight: 700; }
+select { width: 100%; font: inherit; font-size: 16px; padding: 12px; border-radius: 12px; background: var(--panel); color: var(--text); border: 1px solid var(--line); }
+.big { width: 100%; margin: 22px 0 12px; padding: 16px; border: 0; border-radius: 14px; background: var(--accent); color: #1b1b1b; font-size: 18px; font-weight: 800; }
+.note { font-size: 12px; color: var(--dim); line-height: 1.6; margin-bottom: 24px; }
+
+/* ---- 試合 ---- */
+#score { background: #08131f; padding: 6px 10px 6px; border-bottom: 1px solid var(--line); }
+.srow { display: flex; align-items: center; justify-content: space-between; }
+.tm { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 15px; min-width: 0; }
+.tm .c { width: 6px; height: 22px; border-radius: 3px; }
+.tm .r { font-size: 24px; font-variant-numeric: tabular-nums; margin-left: 4px; }
+.inn { text-align: center; font-size: 14px; font-weight: 700; color: var(--accent); }
+.srow2 { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; font-size: 12px; color: var(--dim); }
+.bso { display: flex; gap: 8px; align-items: center; }
+.bso b { color: var(--text); font-weight: 700; margin-right: 2px; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #2b3b4c; margin-right: 2px; }
+.dot.b.on { background: var(--good); } .dot.s.on { background: var(--accent); } .dot.o.on { background: var(--bad); }
+.bases { width: 34px; height: 24px; position: relative; }
+.bases i { position: absolute; width: 10px; height: 10px; transform: rotate(45deg); background: #2b3b4c; border: 1px solid #50667c; }
+.bases i.on { background: var(--accent); border-color: var(--accent); }
+.matchup { display: flex; justify-content: space-between; font-size: 12px; margin-top: 4px; }
+.matchup span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 49%; }
+
+#stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: linear-gradient(#5b9bd8, #3f8f3a 62%); touch-action: none; }
+#c3d, #ov { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#c3d { touch-action: none; outline: none; }
+#ov { pointer-events: none; }
+#msg { position: absolute; left: 0; right: 0; top: 16%; text-align: center; font-size: 30px; font-weight: 900; text-shadow: 0 2px 6px #000, 0 0 2px #000; pointer-events: none; opacity: 0; transition: opacity .15s; }
+#msg.on { opacity: 1; }
+#msg small { display: block; font-size: 15px; font-weight: 700; margin-top: 4px; }
+#info { position: absolute; left: 8px; top: 8px; font-size: 12px; background: rgba(0,0,0,.45); padding: 4px 8px; border-radius: 8px; pointer-events: none; }
+#info2 { position: absolute; right: 8px; top: 8px; font-size: 12px; background: rgba(0,0,0,.45); padding: 4px 8px; border-radius: 8px; pointer-events: none; text-align: right; }
+#hint { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 12px; color: #fff; text-shadow: 0 1px 3px #000; pointer-events: none; }
+#feed { position: absolute; inset: 0; background: var(--bg); overflow-y: auto; padding: 8px 12px 20px; display: none; font-size: 14px; }
+#feed.on { display: block; }
+.fl { padding: 5px 0; border-bottom: 1px solid #1a2c40; line-height: 1.45; }
+.fl.inning { color: var(--accent); font-weight: 800; padding-top: 12px; border-bottom: 0; }
+.fl.batter { color: var(--dim); font-size: 13px; }
+.fl.result { font-weight: 700; }
+.fl.score { color: var(--accent); font-weight: 800; }
+.fl.sub { color: #9ad0ff; }
+.fl.end { color: var(--accent); font-weight: 900; font-size: 16px; padding: 12px 0; }
+
+#panel { background: var(--panel); border-top: 1px solid var(--line); padding: 8px 10px; min-height: 116px; }
+.prow { display: flex; gap: 6px; flex-wrap: wrap; }
+.pbtn { flex: 1 1 22%; min-width: 0; border: 1px solid var(--line); background: var(--panel2); border-radius: 10px; padding: 9px 4px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.pbtn small { display: block; font-weight: 400; color: var(--dim); font-size: 11px; }
+.pbtn.sel { border-color: var(--accent); color: var(--accent); }
+.pbtn.go { background: var(--accent); color: #1b1b1b; border-color: var(--accent); }
+.pbtn:disabled { opacity: .4; }
+.ptitle { font-size: 12px; color: var(--dim); margin: 0 2px 6px; display: flex; justify-content: space-between; }
+.gauge { position: relative; height: 34px; border-radius: 10px; margin: 8px 0 6px; background: linear-gradient(90deg, #ff5a5a 0%, #ffcc33 25%, #48d17a 42%, #48d17a 58%, #ffcc33 75%, #ff5a5a 100%); }
+.gauge i { position: absolute; top: -4px; bottom: -4px; width: 6px; margin-left: -3px; background: #fff; border-radius: 3px; box-shadow: 0 0 6px #000; }
+#toolbar { display: flex; gap: 6px; padding: 6px 10px 8px; background: #08131f; border-top: 1px solid var(--line); }
+#toolbar button { flex: 1; border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 10px 2px; font-size: 13px; font-weight: 700; }
+#toolbar button.on { color: var(--accent); border-color: var(--accent); }
+
+/* シート */
+#sheet { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; align-items: flex-end; z-index: 10; }
+#sheet.on { display: flex; }
+#sheetIn { width: 100%; max-height: 78%; overflow-y: auto; background: var(--panel); border-radius: 18px 18px 0 0; padding: 14px 14px calc(14px + var(--safe-b)); }
+#sheetIn h3 { margin: 4px 0 10px; font-size: 17px; }
+.li { display: flex; justify-content: space-between; align-items: center; padding: 11px 10px; border-radius: 10px; background: var(--panel2); margin-bottom: 6px; font-size: 14px; border: 0; width: 100%; text-align: left; }
+.li small { color: var(--dim); font-size: 12px; }
+.li:disabled { opacity: .4; }
+.grp { font-size: 12px; color: var(--dim); margin: 14px 2px 6px; }
+.close { width: 100%; padding: 12px; border: 0; border-radius: 12px; background: #2a3f57; font-weight: 700; margin-top: 8px; }
+
+/* 結果 */
+#result { overflow-y: auto; padding: 16px; }
+#result h2 { text-align: center; margin: 18px 0 6px; font-size: 26px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0 16px; font-variant-numeric: tabular-nums; }
+th, td { padding: 5px 3px; text-align: center; border-bottom: 1px solid #1f3349; }
+th { color: var(--dim); font-weight: 400; }
+td.n { text-align: left; white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<!-- タイトル -->
+<section id="title" class="screen on">
+  <h1>BASEBALL <span>9</span></h1>
+  <div class="sub">試作版：福岡ソフトバンク 対 オリックス（2026年成績）</div>
+
+  <div class="lbl">あなたが操作する球団</div>
+  <div class="teams" id="teamSel"></div>
+
+  <div class="lbl">先攻・後攻</div>
+  <div class="seg" id="sideSel"><button data-v="0">先攻（ビジター）</button><button data-v="1" class="sel">後攻（ホーム）</button></div>
+
+  <div class="lbl">先発投手</div>
+  <select id="spSel"></select>
+
+  <div class="lbl">試合の進め方（試合中いつでも切り替えられます）</div>
+  <div class="seg" id="modeSel"><button data-v="manual" class="sel">手動で操作</button><button data-v="auto">自動（一球速報）</button></div>
+
+  <button class="big" id="startBtn">プレイボール</button>
+  <div class="note">
+    打撃：画面に指を置いて動かすとミートカーソルが動きます。指を離した瞬間にスイング。指を置いたままなら見送りです。<br>
+    投球：球種とコースを選び、「投げる」でゲージを止めると投球。ゲージが中央に近いほど狙い通りに投げられます。<br>
+    守備と走塁は自動です。下の「采配」から作戦・選手交代ができます。
+  </div>
+</section>
+
+<!-- 試合 -->
+<section id="game" class="screen">
+  <div id="score">
+    <div class="srow">
+      <div class="tm" id="tmA"><i class="c"></i><span class="nm"></span><span class="r">0</span></div>
+      <div class="inn" id="inn">1回表</div>
+      <div class="tm" id="tmH" style="flex-direction:row-reverse"><i class="c"></i><span class="nm"></span><span class="r">0</span></div>
+    </div>
+    <div class="srow2">
+      <div class="bso">
+        <span><b>B</b><i class="dot b"></i><i class="dot b"></i><i class="dot b"></i></span>
+        <span><b>S</b><i class="dot s"></i><i class="dot s"></i></span>
+        <span><b>O</b><i class="dot o"></i><i class="dot o"></i></span>
+      </div>
+      <div class="bases"><i style="left:12px;top:0"></i><i style="left:2px;top:11px"></i><i style="left:22px;top:11px"></i></div>
+    </div>
+  </div>
+  <div id="stage">
+    <canvas id="c3d"></canvas>
+    <canvas id="ov"></canvas>
+    <div id="info"></div>
+    <div id="info2"></div>
+    <div id="msg"></div>
+    <div id="hint"></div>
+    <div id="feed"></div>
+  </div>
+  <div id="panel"></div>
+  <div id="toolbar">
+    <button id="modeBtn">手動</button>
+    <button id="tacticBtn">采配</button>
+    <button id="feedBtn">速報</button>
+    <button id="menuBtn">メニュー</button>
+  </div>
+</section>
+
+<!-- 結果 -->
+<section id="result" class="screen"></section>
+
+<div id="sheet"><div id="sheetIn"></div></div>
+
+<script src="data/players.js"></script>
+<script src="js/engine.js"></script>
+<script src="https://cdn.babylonjs.com/babylon.js" onerror="window.__noBabylon=true"></script>
+<script src="js/view3d.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
