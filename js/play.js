@@ -9,7 +9,7 @@
   const PARKS = {
     hawks: { key: "hawks", name: "みずほPayPayドーム福岡", short: "PayPayドーム", line: 100, gap: 110, center: 122, fenceH: 4.2, dome: true, roofH: 84, ledFence: true, vision: [60, 16] },
     buffaloes: { key: "buffaloes", name: "京セラドーム大阪", short: "京セラドーム", line: 100, gap: 116, center: 122, fenceH: 4.2, dome: true, roofH: 80, ledFence: false, vision: [40, 13] },
-    generic: { key: "generic", name: "球場", short: "球場", line: 100, gap: 116, center: 122, fenceH: 4.0, dome: false, ledFence: false, vision: [36, 18] },
+    generic: { key: "generic", name: "屋外球場", short: "屋外球場", line: 100, gap: 116, center: 122, fenceH: 4.0, dome: false, ledFence: false, vision: [36, 18] },
   };
   // 左右中間を通る滑らかなフェンスの線（中堅からの角度 a）
   function makeFence(pk) {

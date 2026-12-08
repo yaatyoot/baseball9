@@ -19,7 +19,7 @@
 
   // ================= 日程 =================
   const SCHED = Schedule.buildSchedule(TEAMS.map(t => t.key), 24);
-  const setup = { team: 0, side: 1, mode: "manual", sp: null, game: clamp(store.get("b9.nextGame", 0), 0, SCHED.length - 1) };
+  const setup = { team: 0, side: 1, mode: "manual", sp: null, park: store.get("b9.park", "home"), game: clamp(store.get("b9.nextGame", 0), 0, SCHED.length - 1) };
 
   // ================= タイトル =================
   function initTitle() {
@@ -49,6 +49,10 @@
   }
   $("#prevGame").onclick = () => { setup.game = Math.max(0, setup.game - 1); initTitle(); };
   $("#nextGame").onclick = () => { setup.game = Math.min(SCHED.length - 1, setup.game + 1); initTitle(); };
+  $$("#parkSel button").forEach(b => b.onclick = () => {
+    $$("#parkSel button").forEach(x => x.classList.remove("sel")); b.classList.add("sel"); setup.park = b.dataset.v; store.set("b9.park", setup.park);
+  });
+  $$("#parkSel button").forEach(x => x.classList.toggle("sel", x.dataset.v === setup.park));
   $$("#modeSel button").forEach(b => b.onclick = () => {
     $$("#modeSel button").forEach(x => x.classList.remove("sel")); b.classList.add("sel"); setup.mode = b.dataset.v;
   });
@@ -72,13 +76,16 @@
     const myStarter = my.players.find(p => p.id === setup.sp) || E.autoStarter(my);
     const teams = userSide === 1 ? { away: op, home: my } : { away: my, home: op };
     const starters = [null, null]; starters[userSide] = myStarter;
-    const park = (window.PlaySim && PlaySim.PARKS[teams.home.key]) || null;
+    // 球場：本拠地ドーム（日程どおりの昼夜）か、屋外の球場（ナイター／デーゲーム）
+    const outdoor = setup.park === "night" || setup.park === "day";
+    const park = (window.PlaySim && (outdoor ? PlaySim.PARKS.generic : PlaySim.PARKS[teams.home.key])) || null;
+    const isDay = outdoor ? setup.park === "day" : gameInfo.day;
     G = new E.Game({ away: teams.away, home: teams.home, starters, park });
-    G.log.unshift({ text: `${gameInfo.label} ${park ? park.name + " " : ""}${gameInfo.day ? "デーゲーム" : "ナイター"}`, kind: "info" });
+    G.log.unshift({ text: `${gameInfo.label} ${park ? park.name + " " : ""}${isDay ? "デーゲーム" : "ナイター"}`, kind: "info" });
     mode = setup.mode;
     show("game");
     if (view) { view.dispose(); view = null; }
-    if (!window.__noBabylon && window.View3D) view = View3D.create($("#c3d"), { night: !gameInfo.day, park, fill: gameInfo.day ? 0.95 : 0.76, homeColor: teams.home.color, awayColor: teams.away.color });
+    if (!window.__noBabylon && window.View3D) view = View3D.create($("#c3d"), { night: !isDay, park, fill: isDay ? 0.95 : 0.76, homeColor: teams.home.color, awayColor: teams.away.color });
     resizeOv();
     lastHalfKey = null;
     setTeamsIn3D(true);

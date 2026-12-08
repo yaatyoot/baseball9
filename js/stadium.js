@@ -204,12 +204,27 @@
     if (!dome) {
       const sky = keep(B.MeshBuilder.CreateSphere("sky", { diameter: 1400, segments: 16, sideOrientation: B.Mesh.BACKSIDE }, scene));
       sky.position.z = 60;
-      const skyTex = new B.DynamicTexture("skyT", { width: 16, height: 256 }, scene, false);
+      // 空：夜は雲のある紺の空と星、昼は青空と白い雲（手描き風）
+      const skyTex = new B.DynamicTexture("skyT", { width: 1024, height: 512 }, scene, false);
       const sctx = skyTex.getContext();
-      const grad = sctx.createLinearGradient(0, 0, 0, 256);
-      if (night) { grad.addColorStop(0, "#03060f"); grad.addColorStop(0.45, "#0b1630"); grad.addColorStop(0.5, "#1a2a48"); grad.addColorStop(1, "#05070d"); }
-      else { grad.addColorStop(0, "#3f7fd0"); grad.addColorStop(0.42, "#86b9ec"); grad.addColorStop(0.5, "#cfe3f5"); grad.addColorStop(1, "#7aa0c4"); }
-      sctx.fillStyle = grad; sctx.fillRect(0, 0, 16, 256); skyTex.update();
+      const grad = sctx.createLinearGradient(0, 0, 0, 512);
+      if (night) { grad.addColorStop(0, "#02040c"); grad.addColorStop(0.38, "#0a1430"); grad.addColorStop(0.5, "#1b2b4c"); grad.addColorStop(1, "#05070d"); }
+      else { grad.addColorStop(0, "#2f6fc6"); grad.addColorStop(0.4, "#7fb3ea"); grad.addColorStop(0.5, "#d2e6f7"); grad.addColorStop(1, "#7aa0c4"); }
+      sctx.fillStyle = grad; sctx.fillRect(0, 0, 1024, 512);
+      const sr = rng(91);
+      if (night) for (let i = 0; i < 260; i++) { sctx.fillStyle = `rgba(255,255,255,${0.3 + sr() * 0.6})`; sctx.fillRect(sr() * 1024, sr() * 190, 1 + sr() * 1.3, 1 + sr() * 1.3); }
+      // 雲：地平線の少し上にもくもくした塊（夜は灰紺、昼は白）
+      for (let i = 0; i < 46; i++) {
+        const cx = sr() * 1024, cy = 150 + sr() * 95, w = 40 + sr() * 90;
+        for (let k = 0; k < 6; k++) {
+          const x = cx + (sr() - 0.5) * w, y = cy + (sr() - 0.5) * w * 0.25, r = w * (0.25 + sr() * 0.3);
+          const g = sctx.createRadialGradient(x, y, 0, x, y, r);
+          if (night) { g.addColorStop(0, "rgba(125,135,155,.6)"); g.addColorStop(0.6, "rgba(75,85,110,.38)"); g.addColorStop(1, "rgba(40,50,75,0)"); }
+          else { g.addColorStop(0, "rgba(255,255,255,.85)"); g.addColorStop(0.6, "rgba(240,245,252,.5)"); g.addColorStop(1, "rgba(230,240,250,0)"); }
+          sctx.fillStyle = g; sctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+        }
+      }
+      skyTex.update(false); skyTex.wrapU = B.Texture.WRAP_ADDRESSMODE;
       const skyM = new B.StandardMaterial("skyM", scene); skyM.emissiveTexture = skyTex; skyM.disableLighting = true; skyM.backFaceCulling = false;
       sky.material = skyM; sky.infiniteDistance = true;
     }
@@ -274,7 +289,19 @@
 
     // ---- スタンド：内野は2層（下段・スイート・上段）、外野も2層。屋根まで壁でふさぐ ----
     // 断面：外向き距離 d と高さ h
-    const prof = fence => fence
+    // 屋外の球場（9イニングス2013風）：スタンドを低くして空が見えるように。外野は1層の低い席
+    const PIN = { wall: [[0, 0], [0, 1.5]], lower: [[1.2, 2.2], [26, 13]], facade: [[26, 13], [26.6, 18]], upper: [[27.4, 18.5], [46, 30]], top: [[46, 30], [46.5, 33]] };
+    const PCF = { wall: [[0, 0], [0, FH]], lower: [[1.2, FH + 0.9], [20, 11]], facade: [[20, 11], [20.3, 12.5]], upper: [[20.3, 12.5], [20.4, 12.6]], top: [[20.4, 12.6], [20.5, 13.2]] };
+    // 外野：中堅は低い1層、ポール際に近づくほど内野と同じ2層の高いスタンドへ
+    const profOut = p => {
+      if (!p.fence) return PIN;
+      const a = Math.abs(Math.atan2(p.x, p.z)), t0 = Math.min(1, Math.max(0, (a - 0.3) / 0.38)), t = t0 * t0 * (3 - 2 * t0);
+      const o = {};
+      for (const k in PCF) o[k] = PCF[k].map((q, i) => [q[0] + (PIN[k][i][0] - q[0]) * t, (k === "wall" ? q[1] : q[1] + (PIN[k][i][1] - q[1]) * t)]);
+      o.wall = PCF.wall; o.lower[0] = [1.2, FH + 0.9];
+      return o;
+    };
+    const prof = (fence, p) => !dome ? profOut(p) : fence
       ? { wall: [[0, 0], [0, FH]], lower: [[1.2, FH + 0.9], [27, 15.5]], facade: [[27, 15.5], [27.6, 22]], upper: [[28.4, 22.5], [50, 37]], top: [[50, 37], [50.5, 44]] }
       : { wall: [[0, 0], [0, 1.5]], lower: [[1.2, 2.2], [30, 15]], facade: [[30, 15], [30.6, 22]], upper: [[31.4, 22.5], [57, 38]], top: [[57, 38], [57.5, 44]] };
     const ribbon = (name, key, steps, material, fn) => {
@@ -282,7 +309,7 @@
       for (let s = 0; s <= steps; s++) {
         const row = [];
         for (const p of P) {
-          const pr = prof(p.fence)[key];
+          const pr = prof(p.fence, p)[key];
           const t = s / steps;
           const d = pr[0][0] + (pr[1][0] - pr[0][0]) * t;
           let h = pr[0][1] + (pr[1][1] - pr[0][1]) * t;
@@ -333,7 +360,14 @@
       return t;
     };
     // 外野フェンス：LEDのリボンビジョン（PayPayドーム）／広告入りのクッション
-    const wallTex = adTexture("wallT", 128, pk.ledFence);
+    const wallTex = dome ? adTexture("wallT", 128, pk.ledFence) : (() => {
+      // 屋外：濃い緑紺のクッションに控えめな広告
+      const t = new B.DynamicTexture("wallT", { width: 2048, height: 128 }, scene, true), c = t.getContext();
+      c.fillStyle = "#1d3a3c"; c.fillRect(0, 0, 2048, 128);
+      ADS.forEach((a, i) => { if (i % 3) return; c.globalAlpha = 0.55; c.fillStyle = a[0]; c.fillRect(i * 256 + 30, 30, 196, 60); c.fillStyle = a[1]; c.font = "bold 30px Helvetica, Arial, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(a[2], i * 256 + 128, 62); c.globalAlpha = 1; });
+      c.fillStyle = "rgba(0,0,0,.25)"; c.fillRect(0, 0, 2048, 8);
+      t.update(true); t.wrapU = B.Texture.WRAP_ADDRESSMODE; return t;
+    })();
     wallTex.level = 0.75;   // LEDは控えめに
     wallTex.uScale = -perim / 64;
     const wallM = new B.StandardMaterial("wallM", scene);
@@ -433,13 +467,46 @@
     const [VW, VH] = pk.vision || [36, 18];
     const sbTex = new B.DynamicTexture("sbT", { width: 1024, height: Math.round(1024 * VH / VW) }, scene, true);
     const SBW = 1024, SBH = sbTex.getSize().height;
-    const vz = fenceDist(0) + 46, vy = 30 + VH / 2;
+    const vz = dome ? fenceDist(0) + 46 : fenceDist(0) + 16, vy = dome ? 30 + VH / 2 : 13 + VH / 2;
     const sb = keep(B.MeshBuilder.CreatePlane("sb", { width: VW, height: VH }, scene));
     sb.position.set(0, vy, vz); sb.rotation.x = -0.08;
     const sbM = new B.StandardMaterial("sbM", scene); sbM.diffuseTexture = sbTex; sbM.emissiveTexture = sbTex; sbM.disableLighting = true; sbM.backFaceCulling = false;
     sb.material = sbM;
     const sbFrame = keep(B.MeshBuilder.CreateBox("sbF", { width: VW + 2, height: VH + 2, depth: 1.5 }, scene));
     sbFrame.position.set(0, vy, vz + 1); sbFrame.rotation.x = -0.08; sbFrame.material = mat("sbFrameM", "#151a21");
+    let clockTex = null;
+    if (!dome) {
+      // 中堅の構造物：ビジョンの土台、上に時計、いちばん上に旗のポールの列
+      const baseM = mat("cfBaseM", "#24303a");
+      const base = keep(B.MeshBuilder.CreateBox("cfBase", { width: VW + 30, height: vy - VH / 2, depth: 6 }, scene));
+      base.position.set(0, (vy - VH / 2) / 2, vz + 2); base.material = baseM;
+      for (const sx of [-1, 1]) { // 両脇の小さな表示板
+        const side = keep(B.MeshBuilder.CreateBox("cfSide", { width: 12, height: 8, depth: 1.5 }, scene));
+        side.position.set(sx * (VW / 2 + 9), vy - 2, vz + 1); side.material = mat("cfSideM", "#1a2a24", { emissive: "#0d1a14" });
+      }
+      clockTex = new B.DynamicTexture("clockT", { width: 256, height: 64 }, scene, true);
+      const ck = keep(B.MeshBuilder.CreatePlane("clock", { width: 10, height: 2.5 }, scene));
+      ck.position.set(0, vy + VH / 2 + 2.6, vz + 0.6); ck.rotation.x = -0.08;
+      const ckM = new B.StandardMaterial("clockM", scene); ckM.diffuseTexture = clockTex; ckM.emissiveTexture = clockTex; ckM.disableLighting = true; ck.material = ckM;
+      const ckF = keep(B.MeshBuilder.CreateBox("clockF", { width: 11, height: 3.2, depth: 1 }, scene)); ckF.position.set(0, vy + VH / 2 + 2.6, vz + 1.2); ckF.material = sbFrame.material;
+      const drawClock = () => {
+        const c = clockTex.getContext(), d = new Date();
+        c.fillStyle = "#06090d"; c.fillRect(0, 0, 256, 64);
+        c.fillStyle = "#f2f2f2"; c.font = "bold 44px Menlo, monospace"; c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillText(`${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`, 128, 34);
+        clockTex.update(true);
+      };
+      drawClock(); setInterval(drawClock, 20000);
+      const poleM = mat("flagPoleM", "#c9ccd1");
+      const flagCols = ["#f5c400", "#1b3f8f", "#c62828", "#2e7d32", "#ffffff", "#ef6c00", "#6a1b9a", "#00838f", "#1a1a1a", "#ad1457", "#558b2f", "#0277bd"];
+      for (let i = 0; i < 12; i++) {
+        const x = (i - 5.5) * ((VW + 26) / 11);
+        const fp = keep(B.MeshBuilder.CreateCylinder("flagPole", { diameter: 0.25, height: 9 }, scene));
+        fp.position.set(x, vy + VH / 2 + 5.5, vz + 3); fp.material = poleM;
+        const fl = keep(B.MeshBuilder.CreatePlane("flag", { width: 2.6, height: 1.6, sideOrientation: B.Mesh.DOUBLESIDE }, scene));
+        fl.position.set(x + 1.3, vy + VH / 2 + 9, vz + 3); fl.material = mat("flagM" + i, flagCols[i], { emissive: night ? "#222222" : null });
+      }
+    }
     function drawScoreboard(info) {
       const c = sbTex.getContext(), W = SBW, H = SBH;
       c.fillStyle = "#04070b"; c.fillRect(0, 0, W, H);
@@ -506,15 +573,25 @@
       if (B.GlowLayer) { glow = new B.GlowLayer("glow", scene, { mainTextureSamples: 1, blurKernelSize: 24 }); glow.intensity = 0.55; lamps.forEach(m => glow.addIncludedOnlyMesh(m)); }
     } else {
       const lampM = mat("lampM", night ? "#ffffff" : "#d9dde3", night ? { emissive: "#fffbea" } : null);
-      const towerM = mat("towerM", "#7d8794");
-      for (const [ax, az] of [[-0.62, 0.58], [0.62, 0.58], [-0.95, 0.12], [0.95, 0.12], [-0.3, 1.0], [0.3, 1.0]]) {
-        const a = Math.atan2(ax, az);
-        const d = (Math.abs(a) <= Math.PI / 4 ? fenceDist(a) + 52 : 100);
-        const x = Math.sin(a) * d, z = Math.cos(a) * d;
-        const pole = keep(B.MeshBuilder.CreateCylinder("lt", { diameter: 1.2, height: 56 }, scene));
-        pole.position.set(x, 28, z); pole.material = towerM;
-        const panel = keep(B.MeshBuilder.CreateBox("lp", { width: 14, height: 7, depth: 0.6 }, scene));
-        panel.position.set(x, 58, z); panel.lookAt(V(0, 0, 40)); panel.material = lampM; lamps.push(panel);
+      // 照明：内野スタンドの上に並ぶ照明の列（9イニングス2013風）
+      const lt = new B.DynamicTexture("lightT", { width: 256, height: 96 }, scene, true);
+      { const c = lt.getContext(); c.fillStyle = night ? "#3a4048" : "#6b737d"; c.fillRect(0, 0, 256, 96);
+        for (let y = 0; y < 3; y++) for (let x = 0; x < 10; x++) { const cx = 14 + x * 25.5, cy = 16 + y * 32;
+          const g = c.createRadialGradient(cx, cy, 0, cx, cy, 12); g.addColorStop(0, night ? "#ffffff" : "#eef1f4"); g.addColorStop(0.55, night ? "rgba(255,250,225,.95)" : "rgba(220,225,230,.9)"); g.addColorStop(1, "rgba(255,250,220,0)");
+          c.fillStyle = g; c.fillRect(cx - 12, cy - 12, 24, 24); }
+        lt.update(true); }
+      const lightM = new B.StandardMaterial("lightBankM", scene); lightM.diffuseTexture = lt; lightM.emissiveTexture = night ? lt : null; lightM.specularColor = new B.Color3(0, 0, 0);
+      const frameM = mat("towerM", "#5d6672");
+      const high = P.filter(p => prof(p.fence, p).top[1][1] > 26);
+      const step = Math.max(1, Math.floor(high.length / 18));
+      for (let i = step >> 1; i < high.length; i += step) {
+        const p = high[i];
+        if (Math.hypot(p.x, p.z) < 25) continue;   // バックネット裏は置かない
+        const pt = prof(p.fence, p).top[1];
+        const x = p.x + p.nx * (pt[0] - 1), z = p.z + p.nz * (pt[0] - 1);
+        const bank = keep(B.MeshBuilder.CreatePlane("lightBank", { width: 13, height: 5, sideOrientation: B.Mesh.DOUBLESIDE }, scene));
+        bank.position.set(x, pt[1] + 4.5, z); bank.lookAt(V(0, 0, 45)); bank.rotation.x += 0.35; bank.material = lightM; lamps.push(bank);
+        for (const sx of [-1, 1]) { const st = keep(B.MeshBuilder.CreateCylinder("lightStay", { diameter: 0.5, height: 6 }, scene)); st.position.set(x + sx * 4 * Math.cos(Math.atan2(x, z - 45)), pt[1] + 1.2, z - sx * 4 * Math.sin(Math.atan2(x, z - 45))); st.material = frameM; }
       }
       if (night && B.GlowLayer) { glow = new B.GlowLayer("glow", scene, { mainTextureSamples: 1, blurKernelSize: 32 }); glow.intensity = 0.6; lamps.forEach(m => glow.addIncludedOnlyMesh(m)); }
     }
