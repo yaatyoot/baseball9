@@ -156,7 +156,7 @@
       }
     }
     function crouch(p, k) {
-      p.hips.position.y = 0.95 - 0.38 * k;
+      p.hips.position.y = (p.hipY || 0.95) - 0.38 * k * (p.legK || 1);
       for (const l of p.legs) { l.thigh.rotation.x = -1.2 * k; l.knee.rotation.x = 1.9 * k; }
       p.spine.rotation.x = 0.25 * k;
     }
@@ -167,9 +167,9 @@
       const s = batterLeft ? 1 : -1; // 右打者は三塁側（-x）に立つ
       batter.root.position.set(s * 0.82, 0, 0.1);
       batter.root.rotation.set(0, -s * Math.PI / 2, 0); // 本塁の方を向く
-      batter.hips.position.y = 0.88;
+      batter.hips.position.y = (batter.hipY || 0.95) - 0.07 * (batter.legK || 1);
       for (const l of batter.legs) { l.thigh.rotation.set(-0.25, 0, 0); l.knee.rotation.set(0.45, 0, 0); }
-      batter.legs[0].thigh.position.x = -0.2; batter.legs[1].thigh.position.x = 0.2;
+      batter.legs[0].thigh.position.x = -(batter.hipX || 0.12) * 1.6; batter.legs[1].thigh.position.x = (batter.hipX || 0.12) * 1.6;
       batter.spine.rotation.set(0.25, 0, 0);
       const [L, Rr] = batter.arms;
       L.sh.rotation.set(-0.9, 0, 0.5); L.el.rotation.set(-1.0, 0, 0);
@@ -315,13 +315,13 @@
         p.legs[0].thigh.rotation.x = ph * 0.8; p.legs[1].thigh.rotation.x = -ph * 0.8;
         p.legs[0].knee.rotation.x = 0.6 + ph * 0.4; p.legs[1].knee.rotation.x = 0.6 - ph * 0.4;
         p.arms[0].sh.rotation.x = -ph * 0.7; p.arms[1].sh.rotation.x = ph * 0.7;
-        p.hips.position.y = 0.95 + Math.abs(ph) * 0.04;
+        p.hips.position.y = (p.hipY || 0.95) + Math.abs(ph) * 0.04 * (p.legK || 1);
       });
     }
     function standStill(p) {
       for (const l of p.legs) { l.thigh.rotation.set(0, 0, 0); l.knee.rotation.set(0, 0, 0); }
       for (const a of p.arms) { a.sh.rotation.set(0, 0, 0); a.el.rotation.set(0, 0, 0); }
-      p.hips.position.y = 0.95; p.spine.rotation.set(0, 0, 0);
+      p.hips.position.y = p.hipY || 0.95; p.spine.rotation.set(0, 0, 0);
     }
 
     const throwLines = [];
@@ -368,7 +368,7 @@
         p.arms[0].sh.rotation.x = -ph * 0.8 * amp; p.arms[1].sh.rotation.x = ph * 0.8 * amp;
         p.arms[0].el.rotation.x = -0.9; p.arms[1].el.rotation.x = -0.9;
         p.spine.rotation.x = 0.18 * amp;
-        p.hips.position.y = 0.95 + Math.abs(ph) * 0.05 * amp;
+        p.hips.position.y = (p.hipY || 0.95) + Math.abs(ph) * 0.05 * amp * (p.legK || 1);
       } else {
         standStill(p);
         if (p.key && p.key !== "P") crouch(p, 0.25);
