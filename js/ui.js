@@ -84,16 +84,16 @@
   let lastHalfKey = null;
   function setTeamsIn3D(force) {
     if (!view || !G || G.over) return;
-    const key = G.inning + "-" + G.half;
+    const key = G.inning + "-" + G.half + "-" + G.def.pitcher.id;
     if (force || key !== lastHalfKey) {
-      view.setTeams({ team: G.def.team, home: G.half === 0 }, { team: G.off.team, home: G.half === 1 });
-      const names = {};
-      for (const o of G.def.order) if (o.pos !== "DH") names[o.pos] = o.player.name;
-      names.P = G.def.pitcher.name;
-      view.setFielderNames(names);
+      const players = {};
+      for (const o of G.def.order) if (o.pos !== "DH") players[o.pos] = o.player;
+      players.P = G.def.pitcher;
+      const relOf = side => side.bullpen.find(x => !side.used.has(x.id)) || side.bullpen[0];
+      view.setTeams({ team: G.def.team, home: G.half === 0, players, reliever: relOf(G.def) }, { team: G.off.team, home: G.half === 1, reliever: relOf(G.off) });
       lastHalfKey = key;
     }
-    view.setBatterSide(G.batter.bats);
+    view.setBatter(G.batter);
     updateBoard();
   }
   function updateBoard() {
@@ -517,9 +517,38 @@
   function openMenu() {
     sheet(`<h3>メニュー</h3>
       <button class="li" id="mLineup">両チームのオーダー</button>
+      <button class="li" id="mFace">選手の顔</button>
       <button class="li" id="mQuit">試合をやめてタイトルへ</button>`);
     $("#mLineup").onclick = () => openLineups();
+    $("#mFace").onclick = () => openFaces(userSide);
     $("#mQuit").onclick = () => { closeSheet(); runToken++; G = null; if (view) { view.dispose(); view = null; } show("title"); initTitle(); };
+  }
+  // 選手の顔：顔つき・髪型・ひげを選ぶ（ボタンを押すたびに次の種類へ）
+  function openFaces(sideIdx) {
+    if (!window.PlayerModel) return;
+    const PM = window.PlayerModel;
+    const team = G.side[sideIdx].team;
+    const row = p => {
+      const f = PM.faceOf(p);
+      return `<div class="li faceRow"><span>${p.no} ${p.name}</span><span class="faceBtns">
+        <button class="pbtn" data-fid="${p.id}" data-k="face">${PM.FACE_NAMES[f.face]}</button>
+        <button class="pbtn" data-fid="${p.id}" data-k="hair">${PM.HAIR_NAMES[f.hair]}</button>
+        <button class="pbtn" data-fid="${p.id}" data-k="beard">${PM.BEARD_NAMES[f.beard]}</button></span></div>`;
+    };
+    sheet(`<h3>選手の顔</h3><div class="prow"><button class="pbtn ${sideIdx === 0 ? "sel" : ""}" id="fs0">${G.side[0].team.short}</button><button class="pbtn ${sideIdx === 1 ? "sel" : ""}" id="fs1">${G.side[1].team.short}</button></div>
+      <div class="note">顔つき・髪型・ひげ（押すと次の種類に変わります）</div>${team.players.map(row).join("")}`);
+    $("#fs0").onclick = () => openFaces(0); $("#fs1").onclick = () => openFaces(1);
+    $$("#sheetIn [data-fid]").forEach(b => b.onclick = () => {
+      const p = team.players.find(x => x.id === b.dataset.fid);
+      const f = Object.assign({}, PM.faceOf(p));
+      f[b.dataset.k] = (f[b.dataset.k] + 1) % 4;
+      PM.setFace(p.id, f);
+      const st = document.getElementById("sheetIn").scrollTop;
+      openFaces(sideIdx);
+      document.getElementById("sheetIn").scrollTop = st;
+      lastHalfKey = null;
+      setTeamsIn3D(true);
+    });
   }
   function openLineups() {
     const block = s => `<div class="grp">${s.team.name}</div>` + s.order.map((o, i) => `<div class="li"><span>${i + 1}. ${E.POS_NAME[o.pos]} ${o.player.name}</span><small>ミ${o.player.meet} パ${o.player.power} 走${o.player.speed}</small></div>`).join("") +

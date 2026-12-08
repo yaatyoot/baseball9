@@ -1,4 +1,4 @@
-// 自動生成: 2026年成績から仕様書の換算表で算出。velo と pitches は仮の推定値
+// 自動生成: 2026年成績から仕様書の換算表で算出。velo と pitches は仮の推定値。身長・体重・英字名はNPB公式（2026年12月）
 window.TEAMS = [
  {
   "key": "hawks",
@@ -34,7 +34,10 @@ window.TEAMS = [
      "slg": 0.4
     },
     "ovr": 51,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 182,
+    "weight": 92,
+    "en": "ISHIZUKA"
    },
    {
     "id": "hawks-6",
@@ -65,7 +68,10 @@ window.TEAMS = [
      "slg": 0.314
     },
     "ovr": 47,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 172,
+    "weight": 76,
+    "en": "IMAMIYA"
    },
    {
     "id": "hawks-62",
@@ -94,7 +100,10 @@ window.TEAMS = [
      "slg": 0.259
     },
     "ovr": 43,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 174,
+    "weight": 84,
+    "en": "UMINO"
    },
    {
     "id": "hawks-0",
@@ -125,7 +134,10 @@ window.TEAMS = [
      "slg": 0.277
     },
     "ovr": 48,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 176,
+    "weight": 73,
+    "en": "KAWASE"
    },
    {
     "id": "hawks-61",
@@ -154,7 +166,10 @@ window.TEAMS = [
      "slg": 0.119
     },
     "ovr": 48,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 182,
+    "weight": 90,
+    "en": "KAWAMURA"
    },
    {
     "id": "hawks-24",
@@ -185,7 +200,10 @@ window.TEAMS = [
      "slg": 0.557
     },
     "ovr": 63,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 178,
+    "weight": 84,
+    "en": "KURIHARA"
    },
    {
     "id": "hawks-3",
@@ -214,7 +232,10 @@ window.TEAMS = [
      "slg": 0.569
     },
     "ovr": 75,
-    "grade": "ゴールド"
+    "grade": "ゴールド",
+    "height": 171,
+    "weight": 87,
+    "en": "KONDOH"
    },
    {
     "id": "hawks-44",
@@ -243,7 +264,10 @@ window.TEAMS = [
      "slg": 0.273
     },
     "ovr": 49,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 194,
+    "weight": 96,
+    "en": "SASAGAWA"
    },
    {
     "id": "hawks-23",
@@ -272,7 +296,10 @@ window.TEAMS = [
      "slg": 0.362
     },
     "ovr": 59,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 180,
+    "weight": 74,
+    "en": "SHUTO"
    },
    {
     "id": "hawks-25",
@@ -303,7 +330,10 @@ window.TEAMS = [
      "slg": 0.297
     },
     "ovr": 53,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 176,
+    "weight": 74,
+    "en": "SHOJI"
    },
    {
     "id": "hawks-45",
@@ -334,7 +364,10 @@ window.TEAMS = [
      "slg": 0.286
     },
     "ovr": 51,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 174,
+    "weight": 89,
+    "en": "TANIGAWARA"
    },
    {
     "id": "hawks-7",
@@ -363,7 +396,10 @@ window.TEAMS = [
      "slg": 0.182
     },
     "ovr": 47,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 175,
+    "weight": 81,
+    "en": "A.NAKAMURA"
    },
    {
     "id": "hawks-99",
@@ -394,7 +430,10 @@ window.TEAMS = [
      "slg": 0.403
     },
     "ovr": 52,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 174,
+    "weight": 84,
+    "en": "NOMURA"
    },
    {
     "id": "hawks-33",
@@ -423,7 +462,10 @@ window.TEAMS = [
      "slg": 0.333
     },
     "ovr": 48,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 181,
+    "weight": 88,
+    "en": "HIROSE"
    },
    {
     "id": "hawks-8",
@@ -454,7 +496,10 @@ window.TEAMS = [
      "slg": 0.385
     },
     "ovr": 58,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 172,
+    "weight": 74,
+    "en": "MAKIHARA"
    },
    {
     "id": "hawks-31",
@@ -485,7 +530,10 @@ window.TEAMS = [
      "slg": 0.516
     },
     "ovr": 66,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 182,
+    "weight": 89,
+    "en": "MASAKI"
    },
    {
     "id": "hawks-9",
@@ -514,7 +562,10 @@ window.TEAMS = [
      "slg": 0.48
     },
     "ovr": 67,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 187,
+    "weight": 91,
+    "en": "YANAGITA"
    },
    {
     "id": "hawks-32",
@@ -543,7 +594,10 @@ window.TEAMS = [
      "slg": 0.374
     },
     "ovr": 52,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 180,
+    "weight": 78,
+    "en": "YANAGIMACHI"
    },
    {
     "id": "hawks-5",
@@ -572,7 +626,10 @@ window.TEAMS = [
      "slg": 0.378
     },
     "ovr": 45,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 176,
+    "weight": 112,
+    "en": "YAMAKAWA"
    },
    {
     "id": "hawks-77",
@@ -601,7 +658,10 @@ window.TEAMS = [
      "slg": 0.464
     },
     "ovr": 52,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 182,
+    "weight": 89,
+    "en": "K.YAMAMOTO"
    },
    {
     "id": "hawks-39",
@@ -630,7 +690,10 @@ window.TEAMS = [
      "slg": 0.424
     },
     "ovr": 56,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 180,
+    "weight": 87,
+    "en": "Y.YAMAMOTO"
    },
    {
     "id": "hawks-00",
@@ -659,7 +722,10 @@ window.TEAMS = [
      "slg": 0.417
     },
     "ovr": 51,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 187,
+    "weight": 88,
+    "en": "WATANABE"
    },
    {
     "id": "hawks-42",
@@ -699,7 +765,10 @@ window.TEAMS = [
      "bb9": 4.95
     },
     "ovr": 52,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 179,
+    "weight": 78,
+    "en": "ITOH"
    },
    {
     "id": "hawks-10",
@@ -740,10 +809,13 @@ window.TEAMS = [
      "sv": 0,
      "hld": 0,
      "k9": 8.58,
-     "bb9": 2.0
+     "bb9": 2
     },
     "ovr": 68,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 188,
+    "weight": 89,
+    "en": "UWASAWA"
    },
    {
     "id": "hawks-54",
@@ -783,7 +855,10 @@ window.TEAMS = [
      "bb9": 1.79
     },
     "ovr": 66,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 188,
+    "weight": 104,
+    "en": "OSUNA"
    },
    {
     "id": "hawks-47",
@@ -827,7 +902,10 @@ window.TEAMS = [
      "bb9": 3.14
     },
     "ovr": 53,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 185,
+    "weight": 84,
+    "en": "OHZEKI"
    },
    {
     "id": "hawks-19",
@@ -871,7 +949,10 @@ window.TEAMS = [
      "bb9": 1.68
     },
     "ovr": 66,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 175,
+    "weight": 67,
+    "en": "OHTSU"
    },
    {
     "id": "hawks-38",
@@ -901,8 +982,8 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 10,
-     "ip": 12.0,
-     "era": 3.0,
+     "ip": 12,
+     "era": 3,
      "w": 0,
      "l": 2,
      "sv": 0,
@@ -911,7 +992,10 @@ window.TEAMS = [
      "bb9": 2.25
     },
     "ovr": 64,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 182,
+    "weight": 90,
+    "en": "OGATA"
    },
    {
     "id": "hawks-64",
@@ -941,7 +1025,7 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 36,
-     "ip": 91.0,
+     "ip": 91,
      "era": 3.26,
      "w": 8,
      "l": 3,
@@ -951,7 +1035,10 @@ window.TEAMS = [
      "bb9": 2.67
     },
     "ovr": 62,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 181,
+    "weight": 89,
+    "en": "KAMICHATANI"
    },
    {
     "id": "hawks-68",
@@ -981,7 +1068,7 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 38,
-     "ip": 36.0,
+     "ip": 36,
      "era": 2.75,
      "w": 3,
      "l": 0,
@@ -991,7 +1078,10 @@ window.TEAMS = [
      "bb9": 3.5
     },
     "ovr": 52,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 173,
+    "weight": 77,
+    "en": "KIMURA"
    },
    {
     "id": "hawks-95",
@@ -1031,7 +1121,10 @@ window.TEAMS = [
      "bb9": 1.23
     },
     "ovr": 61,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 182,
+    "weight": 87,
+    "en": "KOBAYASHI"
    },
    {
     "id": "hawks-18",
@@ -1075,11 +1168,15 @@ window.TEAMS = [
      "bb9": 3.21
     },
     "ovr": 58,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 180,
+    "weight": 76,
+    "en": "HSU"
    },
    {
     "id": "hawks-1",
     "name": "スチュワート・ジュニア",
+    "en": "STEWART",
     "no": "1",
     "type": "pitcher",
     "age": 27,
@@ -1119,7 +1216,9 @@ window.TEAMS = [
      "bb9": 4.38
     },
     "ovr": 54,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 198,
+    "weight": 101
    },
    {
     "id": "hawks-40",
@@ -1149,7 +1248,7 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 55,
-     "ip": 53.0,
+     "ip": 53,
      "era": 3.23,
      "w": 1,
      "l": 2,
@@ -1159,7 +1258,10 @@ window.TEAMS = [
      "bb9": 3.91
     },
     "ovr": 72,
-    "grade": "ゴールド"
+    "grade": "ゴールド",
+    "height": 192,
+    "weight": 106,
+    "en": "SUGIYAMA"
    },
    {
     "id": "hawks-26",
@@ -1199,7 +1301,10 @@ window.TEAMS = [
      "bb9": 1.74
     },
     "ovr": 65,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 175,
+    "weight": 86,
+    "en": "SUZUKI"
    },
    {
     "id": "hawks-11",
@@ -1229,17 +1334,20 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 51,
-     "ip": 48.0,
+     "ip": 48,
      "era": 1.5,
      "w": 2,
      "l": 0,
      "sv": 1,
      "hld": 20,
      "k9": 8.25,
-     "bb9": 3.0
+     "bb9": 3
     },
     "ovr": 60,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 176,
+    "weight": 86,
+    "en": "TSUMORI"
    },
    {
     "id": "hawks-30",
@@ -1269,17 +1377,20 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 7,
-     "ip": 10.0,
+     "ip": 10,
      "era": 2.7,
      "w": 0,
      "l": 0,
      "sv": 0,
      "hld": 0,
      "k9": 7.2,
-     "bb9": 0.0
+     "bb9": 0
     },
     "ovr": 57,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 178,
+    "weight": 84,
+    "en": "T.NAKAMURA"
    },
    {
     "id": "hawks-63",
@@ -1319,7 +1430,10 @@ window.TEAMS = [
      "bb9": 3.38
     },
     "ovr": 66,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 188,
+    "weight": 115,
+    "en": "HERNANDEZ"
    },
    {
     "id": "hawks-41",
@@ -1363,7 +1477,10 @@ window.TEAMS = [
      "bb9": 2.26
     },
     "ovr": 65,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 180,
+    "weight": 86,
+    "en": "MAEDA"
    },
    {
     "id": "hawks-49",
@@ -1407,7 +1524,10 @@ window.TEAMS = [
      "bb9": 2.87
     },
     "ovr": 66,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 181,
+    "weight": 90,
+    "en": "H.MATSUMOTO"
    },
    {
     "id": "hawks-66",
@@ -1447,7 +1567,10 @@ window.TEAMS = [
      "bb9": 1.27
     },
     "ovr": 67,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 182,
+    "weight": 84,
+    "en": "Y.MATSUMOTO"
    },
    {
     "id": "hawks-35",
@@ -1491,7 +1614,10 @@ window.TEAMS = [
      "bb9": 2.09
     },
     "ovr": 64,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 178,
+    "weight": 69,
+    "en": "MOINELO"
    }
   ]
  },
@@ -1529,7 +1655,10 @@ window.TEAMS = [
      "slg": 0.28
     },
     "ovr": 49,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 171,
+    "weight": 83,
+    "en": "IKEDA"
    },
    {
     "id": "buffaloes-10",
@@ -1558,7 +1687,10 @@ window.TEAMS = [
      "slg": 0.271
     },
     "ovr": 49,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 175,
+    "weight": 80,
+    "en": "OHSHIRO"
    },
    {
     "id": "buffaloes-1",
@@ -1589,7 +1721,10 @@ window.TEAMS = [
      "slg": 0.401
     },
     "ovr": 53,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 181,
+    "weight": 84,
+    "en": "OHTA"
    },
    {
     "id": "buffaloes-38",
@@ -1618,7 +1753,10 @@ window.TEAMS = [
      "slg": 0.414
     },
     "ovr": 58,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 182,
+    "weight": 88,
+    "en": "KITA"
    },
    {
     "id": "buffaloes-53",
@@ -1647,7 +1785,10 @@ window.TEAMS = [
      "slg": 0.186
     },
     "ovr": 49,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 175,
+    "weight": 75,
+    "en": "GIBO"
    },
    {
     "id": "buffaloes-24",
@@ -1676,7 +1817,10 @@ window.TEAMS = [
      "slg": 0.43
     },
     "ovr": 59,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 188,
+    "weight": 95,
+    "en": "KUREBAYASHI"
    },
    {
     "id": "buffaloes-45",
@@ -1705,7 +1849,10 @@ window.TEAMS = [
      "slg": 0.252
     },
     "ovr": 40,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 191,
+    "weight": 113,
+    "en": "SEYMOUR"
    },
    {
     "id": "buffaloes-33",
@@ -1734,7 +1881,10 @@ window.TEAMS = [
      "slg": 0.5
     },
     "ovr": 56,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 175,
+    "weight": 80,
+    "en": "SUGISAWA"
    },
    {
     "id": "buffaloes-99",
@@ -1763,7 +1913,10 @@ window.TEAMS = [
      "slg": 0.233
     },
     "ovr": 44,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 190,
+    "weight": 104,
+    "en": "SUGIMOTO"
    },
    {
     "id": "buffaloes-25",
@@ -1792,7 +1945,10 @@ window.TEAMS = [
      "slg": 0.227
     },
     "ovr": 49,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 180,
+    "weight": 103,
+    "en": "NAITO"
    },
    {
     "id": "buffaloes-67",
@@ -1821,7 +1977,10 @@ window.TEAMS = [
      "slg": 0.338
     },
     "ovr": 51,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 180,
+    "weight": 76,
+    "en": "NAKAGAWA"
    },
    {
     "id": "buffaloes-7",
@@ -1850,7 +2009,10 @@ window.TEAMS = [
      "slg": 0.393
     },
     "ovr": 56,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 178,
+    "weight": 83,
+    "en": "NISHIKAWA"
    },
    {
     "id": "buffaloes-5",
@@ -1879,7 +2041,10 @@ window.TEAMS = [
      "slg": 0.255
     },
     "ovr": 47,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 167,
+    "weight": 71,
+    "en": "NISHINO"
    },
    {
     "id": "buffaloes-9",
@@ -1910,7 +2075,10 @@ window.TEAMS = [
      "slg": 0.345
     },
     "ovr": 50,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 181,
+    "weight": 95,
+    "en": "NOGUCHI"
    },
    {
     "id": "buffaloes-61",
@@ -1939,7 +2107,10 @@ window.TEAMS = [
      "slg": 0.27
     },
     "ovr": 48,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 179,
+    "weight": 83,
+    "en": "HIRANUMA"
    },
    {
     "id": "buffaloes-30",
@@ -1968,7 +2139,10 @@ window.TEAMS = [
      "slg": 0.241
     },
     "ovr": 47,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 185,
+    "weight": 92,
+    "en": "HIROOKA"
    },
    {
     "id": "buffaloes-32",
@@ -1997,7 +2171,10 @@ window.TEAMS = [
      "slg": 0.25
     },
     "ovr": 51,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 175,
+    "weight": 87,
+    "en": "FUKUNAGA"
    },
    {
     "id": "buffaloes-62",
@@ -2026,7 +2203,10 @@ window.TEAMS = [
      "slg": 0.16
     },
     "ovr": 49,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 179,
+    "weight": 82,
+    "en": "HORI"
    },
    {
     "id": "buffaloes-8",
@@ -2055,7 +2235,10 @@ window.TEAMS = [
      "slg": 0.213
     },
     "ovr": 45,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 180,
+    "weight": 81,
+    "en": "MUGITANI"
    },
    {
     "id": "buffaloes-6",
@@ -2084,7 +2267,10 @@ window.TEAMS = [
      "slg": 0.387
     },
     "ovr": 54,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 181,
+    "weight": 83,
+    "en": "MUNE"
    },
    {
     "id": "buffaloes-4",
@@ -2113,7 +2299,10 @@ window.TEAMS = [
      "slg": 0.376
     },
     "ovr": 52,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 170,
+    "weight": 85,
+    "en": "MORI"
    },
    {
     "id": "buffaloes-50",
@@ -2145,7 +2334,10 @@ window.TEAMS = [
      "slg": 0.342
     },
     "ovr": 50,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 178,
+    "weight": 83,
+    "en": "YAMANAKA"
    },
    {
     "id": "buffaloes-34",
@@ -2174,7 +2366,10 @@ window.TEAMS = [
      "slg": 0.095
     },
     "ovr": 48,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 181,
+    "weight": 86,
+    "en": "YOKOYAMA"
    },
    {
     "id": "buffaloes-2",
@@ -2203,7 +2398,10 @@ window.TEAMS = [
      "slg": 0.299
     },
     "ovr": 45,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 180,
+    "weight": 88,
+    "en": "WAKATSUKI"
    },
    {
     "id": "buffaloes-0",
@@ -2232,7 +2430,10 @@ window.TEAMS = [
      "slg": 0.295
     },
     "ovr": 49,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 171,
+    "weight": 72,
+    "en": "WATANABE"
    },
    {
     "id": "buffaloes-20",
@@ -2272,7 +2473,10 @@ window.TEAMS = [
      "bb9": 6.75
     },
     "ovr": 53,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 178,
+    "weight": 80,
+    "en": "ABE"
    },
    {
     "id": "buffaloes-68",
@@ -2302,7 +2506,7 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 39,
-     "ip": 35.0,
+     "ip": 35,
      "era": 3.09,
      "w": 1,
      "l": 0,
@@ -2312,7 +2516,10 @@ window.TEAMS = [
      "bb9": 3.6
     },
     "ovr": 51,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 177,
+    "weight": 78,
+    "en": "IRIYAMA"
    },
    {
     "id": "buffaloes-40",
@@ -2352,7 +2559,10 @@ window.TEAMS = [
      "bb9": 6.1
     },
     "ovr": 47,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 189,
+    "weight": 98,
+    "en": "IWASAKI"
    },
    {
     "id": "buffaloes-00",
@@ -2396,7 +2606,10 @@ window.TEAMS = [
      "bb9": 1.99
     },
     "ovr": 69,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 183,
+    "weight": 86,
+    "en": "ESPINOZA"
    },
    {
     "id": "buffaloes-49",
@@ -2426,7 +2639,7 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 30,
-     "ip": 43.0,
+     "ip": 43,
      "era": 3.77,
      "w": 2,
      "l": 1,
@@ -2436,7 +2649,10 @@ window.TEAMS = [
      "bb9": 2.72
     },
     "ovr": 51,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 177,
+    "weight": 81,
+    "en": "KATAYAMA"
    },
    {
     "id": "buffaloes-94",
@@ -2466,7 +2682,7 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 12,
-     "ip": 14.0,
+     "ip": 14,
      "era": 6.43,
      "w": 0,
      "l": 0,
@@ -2476,7 +2692,10 @@ window.TEAMS = [
      "bb9": 5.79
     },
     "ovr": 49,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 183,
+    "weight": 93,
+    "en": "KAWASE"
    },
    {
     "id": "buffaloes-22",
@@ -2520,7 +2739,10 @@ window.TEAMS = [
      "bb9": 3.57
     },
     "ovr": 62,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 188,
+    "weight": 98,
+    "en": "KURI"
    },
    {
     "id": "buffaloes-35",
@@ -2550,17 +2772,20 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 10,
-     "ip": 9.0,
-     "era": 6.0,
+     "ip": 9,
+     "era": 6,
      "w": 0,
      "l": 0,
      "sv": 0,
      "hld": 3,
-     "k9": 7.0,
-     "bb9": 4.0
+     "k9": 7,
+     "bb9": 4
     },
     "ovr": 55,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 175,
+    "weight": 85,
+    "en": "KOTAJIMA"
    },
    {
     "id": "buffaloes-98",
@@ -2600,7 +2825,10 @@ window.TEAMS = [
      "bb9": 2.78
     },
     "ovr": 56,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 180,
+    "weight": 90,
+    "en": "GONDA"
    },
    {
     "id": "buffaloes-95",
@@ -2640,7 +2868,10 @@ window.TEAMS = [
      "bb9": 4.76
     },
     "ovr": 50,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 182,
+    "weight": 86,
+    "en": "SAIKI"
    },
    {
     "id": "buffaloes-93",
@@ -2670,17 +2901,20 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 7,
-     "ip": 9.0,
-     "era": 9.0,
+     "ip": 9,
+     "era": 9,
      "w": 0,
      "l": 1,
      "sv": 0,
      "hld": 0,
-     "k9": 5.0,
-     "bb9": 9.0
+     "k9": 5,
+     "bb9": 9
     },
     "ovr": 47,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 190,
+    "weight": 97,
+    "en": "SATOH"
    },
    {
     "id": "buffaloes-69",
@@ -2714,7 +2948,7 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 21,
-     "ip": 112.0,
+     "ip": 112,
      "era": 3.38,
      "w": 3,
      "l": 10,
@@ -2724,7 +2958,10 @@ window.TEAMS = [
      "bb9": 2.33
     },
     "ovr": 60,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 213,
+    "weight": 113,
+    "en": "HJELLE"
    },
    {
     "id": "buffaloes-17",
@@ -2768,7 +3005,10 @@ window.TEAMS = [
      "bb9": 1.72
     },
     "ovr": 66,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 183,
+    "weight": 83,
+    "en": "SOTANI"
    },
    {
     "id": "buffaloes-96",
@@ -2812,7 +3052,10 @@ window.TEAMS = [
      "bb9": 3.08
     },
     "ovr": 55,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 181,
+    "weight": 88,
+    "en": "TAKASHIMA"
    },
    {
     "id": "buffaloes-29",
@@ -2856,7 +3099,10 @@ window.TEAMS = [
      "bb9": 2.3
     },
     "ovr": 55,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 182,
+    "weight": 82,
+    "en": "TAJIMA"
    },
    {
     "id": "buffaloes-13",
@@ -2886,17 +3132,20 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 27,
-     "ip": 54.0,
+     "ip": 54,
      "era": 4.17,
      "w": 4,
      "l": 3,
      "sv": 0,
      "hld": 9,
      "k9": 7.5,
-     "bb9": 3.0
+     "bb9": 3
     },
     "ovr": 60,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 186,
+    "weight": 85,
+    "en": "TERANISHI"
    },
    {
     "id": "buffaloes-48",
@@ -2926,7 +3175,7 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 7,
-     "ip": 15.0,
+     "ip": 15,
      "era": 5.4,
      "w": 1,
      "l": 1,
@@ -2936,7 +3185,10 @@ window.TEAMS = [
      "bb9": 8.4
     },
     "ovr": 51,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 179,
+    "weight": 86,
+    "en": "TOUMATSU"
    },
    {
     "id": "buffaloes-28",
@@ -2976,7 +3228,10 @@ window.TEAMS = [
      "bb9": 2.55
     },
     "ovr": 57,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 178,
+    "weight": 88,
+    "en": "TOMIYAMA"
    },
    {
     "id": "buffaloes-54",
@@ -3016,7 +3271,10 @@ window.TEAMS = [
      "bb9": 3.55
     },
     "ovr": 57,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 180,
+    "weight": 83,
+    "en": "HIGASHIYAMA"
    },
    {
     "id": "buffaloes-66",
@@ -3046,7 +3304,7 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 21,
-     "ip": 35.0,
+     "ip": 35,
      "era": 2.31,
      "w": 3,
      "l": 0,
@@ -3056,7 +3314,10 @@ window.TEAMS = [
      "bb9": 3.6
     },
     "ovr": 48,
-    "grade": "ブロンズ"
+    "grade": "ブロンズ",
+    "height": 182,
+    "weight": 95,
+    "en": "SUZUKI"
    },
    {
     "id": "buffaloes-59",
@@ -3096,7 +3357,10 @@ window.TEAMS = [
      "bb9": 4.91
     },
     "ovr": 51,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 188,
+    "weight": 84,
+    "en": "PERDOMO"
    },
    {
     "id": "buffaloes-42",
@@ -3136,7 +3400,10 @@ window.TEAMS = [
      "bb9": 1.2
     },
     "ovr": 67,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 185,
+    "weight": 105,
+    "en": "MACHADO"
    },
    {
     "id": "buffaloes-65",
@@ -3166,8 +3433,8 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 8,
-     "ip": 13.0,
-     "era": 9.0,
+     "ip": 13,
+     "era": 9,
      "w": 0,
      "l": 1,
      "sv": 0,
@@ -3176,7 +3443,10 @@ window.TEAMS = [
      "bb9": 3.46
     },
     "ovr": 52,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 176,
+    "weight": 86,
+    "en": "MIYAGUNI"
    },
    {
     "id": "buffaloes-15",
@@ -3206,7 +3476,7 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 49,
-     "ip": 47.0,
+     "ip": 47,
      "era": 1.91,
      "w": 2,
      "l": 4,
@@ -3216,7 +3486,10 @@ window.TEAMS = [
      "bb9": 1.72
     },
     "ovr": 60,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 179,
+    "weight": 86,
+    "en": "MUKUNOKI"
    },
    {
     "id": "buffaloes-19",
@@ -3256,7 +3529,10 @@ window.TEAMS = [
      "bb9": 2.41
     },
     "ovr": 64,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 172,
+    "weight": 68,
+    "en": "YAMAOKA"
    },
    {
     "id": "buffaloes-21",
@@ -3286,7 +3562,7 @@ window.TEAMS = [
     ],
     "stats": {
      "g": 52,
-     "ip": 53.0,
+     "ip": 53,
      "era": 2.21,
      "w": 4,
      "l": 4,
@@ -3296,7 +3572,10 @@ window.TEAMS = [
      "bb9": 2.55
     },
     "ovr": 67,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 190,
+    "weight": 93,
+    "en": "YAMAZAKI"
    },
    {
     "id": "buffaloes-57",
@@ -3336,7 +3615,10 @@ window.TEAMS = [
      "bb9": 8.64
     },
     "ovr": 52,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 185,
+    "weight": 95,
+    "en": "YAMADA"
    },
    {
     "id": "buffaloes-23",
@@ -3376,7 +3658,10 @@ window.TEAMS = [
      "bb9": 2.95
     },
     "ovr": 58,
-    "grade": "シルバー"
+    "grade": "シルバー",
+    "height": 175,
+    "weight": 83,
+    "en": "YOSHIDA"
    }
   ]
  }

@@ -45,43 +45,9 @@
       return (mats[key] = m);
     };
 
-    // ---- 人（仮の人型。Quaternius のモデルが届いたら差し替える） ----
-    function makePerson(uni, cap, opts2) {
-      const root = new B.TransformNode("person", scene);
-      const hips = new B.TransformNode("hips", scene); hips.parent = root; hips.position.y = 0.95;
-      const legM = mat("#f3f3f1"), skin = mat("#d9a982"), uniM = mat(uni), capM = mat(cap), shoe = mat("#1d1d1d");
-      const part = (mesh, parent, pos) => { mesh.parent = parent; if (pos) mesh.position.set(pos[0], pos[1], pos[2]); stadium.addShadowCaster(mesh); return mesh; };
-      const legs = [];
-      for (const sx of [-0.11, 0.11]) {
-        const thigh = new B.TransformNode("th", scene); thigh.parent = hips; thigh.position.set(sx, -0.02, 0);
-        part(B.MeshBuilder.CreateCapsule("t", { radius: 0.085, height: 0.5 }, scene), thigh, [0, -0.24, 0]).material = legM;
-        const knee = new B.TransformNode("kn", scene); knee.parent = thigh; knee.position.y = -0.47;
-        part(B.MeshBuilder.CreateCapsule("s", { radius: 0.065, height: 0.48 }, scene), knee, [0, -0.22, 0]).material = mat("#1b2a4a");
-        part(B.MeshBuilder.CreateBox("f", { width: 0.11, height: 0.07, depth: 0.27 }, scene), knee, [0, -0.47, 0.05]).material = shoe;
-        legs.push({ thigh, knee });
-      }
-      const spine = new B.TransformNode("sp", scene); spine.parent = hips; spine.position.y = 0.04;
-      part(B.MeshBuilder.CreateCapsule("tor", { radius: 0.18, height: 0.62 }, scene), spine, [0, 0.27, 0]).material = uniM;
-      const head = new B.TransformNode("hd", scene); head.parent = spine; head.position.y = 0.68;
-      part(B.MeshBuilder.CreateSphere("h", { diameter: 0.23, segments: 12 }, scene), head, [0, 0, 0]).material = skin;
-      part(B.MeshBuilder.CreateSphere("c", { diameter: 0.25, segments: 12, slice: 0.55 }, scene), head, [0, 0.025, 0]).material = capM;
-      const brim = part(B.MeshBuilder.CreateCylinder("b", { diameter: 0.2, height: 0.015 }, scene), head, [0, 0.03, 0.12]); brim.scaling.z = 0.9; brim.material = capM;
-      const arms = [];
-      for (const sx of [-1, 1]) {
-        const sh = new B.TransformNode("sh", scene); sh.parent = spine; sh.position.set(sx * 0.24, 0.5, 0);
-        part(B.MeshBuilder.CreateCapsule("u", { radius: 0.06, height: 0.34 }, scene), sh, [0, -0.15, 0]).material = uniM;
-        const el = new B.TransformNode("el", scene); el.parent = sh; el.position.y = -0.3;
-        part(B.MeshBuilder.CreateCapsule("a", { radius: 0.05, height: 0.32 }, scene), el, [0, -0.14, 0]).material = skin;
-        const hand = new B.TransformNode("hand", scene); hand.parent = el; hand.position.y = -0.3;
-        arms.push({ sh, el, hand });
-      }
-      const p = { root, hips, spine, head, legs, arms, uni, name: "" };
-      if (opts2 && opts2.glove) {
-        const g = part(B.MeshBuilder.CreateSphere("g", { diameterX: 0.2, diameterY: 0.22, diameterZ: 0.1 }, scene), arms[0].hand, [0, -0.05, 0.03]);
-        g.material = mat("#7a4a22");
-      }
-      return p;
-    }
+    // ---- 人：players3d.js の選手モデル ----
+    const model = PlayerModel.create(scene, m => stadium.addShadowCaster(m));
+    function makePerson(team, home, player, o) { return model.make(Object.assign({ team, home, player }, o || {})); }
 
     // ---- バット（グリップエンド→細いグリップ→太い打球部） ----
     function makeBat(color) {
@@ -139,24 +105,46 @@
     const disposePerson = p => { if (p) p.root.dispose(false, false); };
     const HOME_UNI = "#f2f2ee", AWAY_UNI = "#9aa4b5";
 
-    // def/off: { team, home(bool) }
+    // def/off: { team, home(bool), players: { P, C, 1B, ... } }
+    let offTeam = null, offHome = false, batterPlayer = null, bullpenGuys = [];
     function setTeams(def, off) {
-      const defUni = def.home ? HOME_UNI : AWAY_UNI;
-      offUni = off.home ? HOME_UNI : AWAY_UNI; offCap = off.team.color;
+      offTeam = off.team; offHome = off.home;
       for (const k in fielders) disposePerson(fielders[k]);
       fielders = {};
       for (const [k, [x, z]] of Object.entries(FIELD_HOME)) {
-        const f = makePerson(defUni, k === "C" ? "#222222" : def.team.color, { glove: true });
-        f.key = k; f.home = { x, z };
+        const pl = def.players ? def.players[k] : null;
+        const f = makePerson(def.team, def.home, pl, { glove: true, catcherGear: k === "C" });
+        f.key = k; f.home = { x, z }; f.name = pl ? pl.name : "";
         fielders[k] = f;
       }
       pitcher = fielders.P;
       resetFielders();
+      // ブルペンで投げる救援投手（守備側は三塁側、攻撃側は一塁側）
+      for (const bp of bullpenGuys) { disposePerson(bp.p); disposePerson(bp.c); }
+      bullpenGuys = [];
+      (stadium.bullpens || []).forEach(b => {
+        const isDef = b.side < 0;
+        const team = isDef ? def.team : off.team, home = isDef ? def.home : off.home;
+        const rel = isDef ? def.reliever : off.reliever;
+        const p = makePerson(team, home, rel || null, { glove: true });
+        p.root.position.set(b.mound[0], 0.22, b.mound[1]);
+        p.root.rotation.y = Math.atan2(b.plate[0] - b.mound[0], b.plate[1] - b.mound[1]);
+        const c = makePerson(team, home, null, { glove: true, catcherGear: true });
+        c.root.position.set(b.plate[0], 0, b.plate[1]);
+        c.root.rotation.y = p.root.rotation.y + Math.PI; crouch(c, 1);
+        bullpenGuys.push({ p, c, t0: Math.random() * 4000 });
+      });
       if (camMode === "bat") fielders.C.root.setEnabled(false);
+      batterPlayer = null;
+      if (!bat) bat = makeBat(["#c9a06a", "#5a3620", "#1a1a1a"][Math.floor(Math.random() * 3)]);
+    }
+    function setBatter(player) {
+      if (batter && batterPlayer === player) { layoutBatter(); return; }
+      batterPlayer = player;
+      batterLeft = player && player.bats === "左";
+      if (bat) bat.mesh.parent = null;
       disposePerson(batter);
-      batter = makePerson(offUni, offCap);
-      if (bat) bat.mesh.dispose();
-      bat = makeBat(["#c9a06a", "#5a3620", "#1a1a1a"][Math.floor(Math.random() * 3)]);
+      batter = makePerson(offTeam, offHome, player);
       layoutBatter();
     }
     function resetFielders() {
@@ -173,7 +161,6 @@
       p.spine.rotation.x = 0.25 * k;
     }
     let batterLeft = false;
-    function setBatterSide(bats) { batterLeft = bats === "左"; layoutBatter(); }
     // 構え
     function layoutBatter() {
       if (!batter) return;
@@ -206,6 +193,17 @@
         const k = clamp(t.elapsed / t.dur, 0, 1);
         t.step(k);
         if (k >= 1) { tasks.splice(i, 1); t.done && t.done(); }
+      }
+      // ブルペンの投球（約5秒ごと）
+      for (const g of bullpenGuys) {
+        const k = ((now + g.t0) % 5000) / 1100;
+        const a = g.p.arms[1];
+        if (k < 1) {
+          const up = k < 0.45 ? ease(k / 0.45) : 1 - ease((k - 0.45) / 0.55);
+          g.p.legs[0].thigh.rotation.x = -1.3 * up; g.p.legs[0].knee.rotation.x = 1.4 * up;
+          a.sh.rotation.x = k < 0.6 ? 1.2 * ease(k / 0.6) : 1.2 - 3.4 * ease((k - 0.6) / 0.4);
+          g.p.spine.rotation.x = k > 0.6 ? 0.45 * ease((k - 0.6) / 0.4) : 0;
+        } else if (k < 1.6) { const r = (k - 1) / 0.6; a.sh.rotation.x = -2.2 * (1 - r); g.p.spine.rotation.x = 0.45 * (1 - r); }
       }
       const sp = camGoal.speed;
       cam.position = B.Vector3.Lerp(cam.position, camGoal.pos, clamp(0.12 * sp, 0, 1));
@@ -386,7 +384,7 @@
       const hr = A.hr;
       batter.root.setEnabled(false);
       if (fielders.C) fielders.C.root.setEnabled(true);
-      const rs = A.runners.map(r => { const p = makePerson(offUni, offCap); p.name = r.name; const q = at2(r.keys, 0); p.root.position.set(q[0], 0, q[1]); runners.push(p); return { ...r, p, last: q }; });
+      const rs = A.runners.map(r => { const p = makePerson(offTeam, offHome, r.player); p.name = r.name; const q = at2(r.keys, 0); p.root.position.set(q[0], 0, q[1]); runners.push(p); return { ...r, p, last: q }; });
       const fl = Object.entries(fielders).map(([k, f]) => { const q = at2(A.fielders[k], 0); f.root.position.set(q[0], k === "P" ? 0.24 : 0, q[1]); return { k, f, keys: A.fielders[k], last: q }; });
       const drawn = new Set();
       ball.isVisible = true; ballShadow.isVisible = true; startTrail(hr ? 60 : 36, 0.07);
@@ -476,7 +474,7 @@
 
     battingCam(true);
     return {
-      kind: "3d", setTeams, setBatterSide, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames,
+      kind: "3d", setTeams, setBatter, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames,
       updateScoreboard: info => stadium.drawScoreboard(info),
       resize: onResize, isFlying: () => flying,
       debugCam(c) { fielders.C && fielders.C.root.setEnabled(true); setCam("dbg", V(c[0], c[1], c[2]), V(c[3], c[4], c[5]), 5); },

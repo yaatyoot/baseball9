@@ -399,6 +399,23 @@
       }
     }
 
+    // ---- ブルペン（両翼のファウルゾーン、ファウルライン沿い） ----
+    const bullpens = [];
+    {
+      const dirtM = mat("bpDirt", "#b8875a"); dirtM.zOffset = -2;
+      for (const sx of [-1, 1]) {
+        const d = [sx / Math.SQRT2, 1 / Math.SQRT2], n = [sx / Math.SQRT2, -1 / Math.SQRT2];
+        const at = (u, off) => [d[0] * u + n[0] * off, d[1] * u + n[1] * off];
+        const m = at(74, 6.5), pl = at(74 - 18.44, 6.5);
+        const md = keep(B.MeshBuilder.CreateDisc("bpM", { radius: 2.7, tessellation: 28 }, scene)); md.rotation.x = Math.PI / 2; md.position.set(m[0], 0.012, m[1]); md.material = dirtM; md.receiveShadows = true;
+        const bump = keep(B.MeshBuilder.CreateCylinder("bpB", { diameterTop: 1.4, diameterBottom: 4.6, height: 0.22, tessellation: 28 }, scene)); bump.position.set(m[0], 0, m[1]); bump.material = dirtM;
+        const pd = keep(B.MeshBuilder.CreateDisc("bpP", { radius: 1.8, tessellation: 24 }, scene)); pd.rotation.x = Math.PI / 2; pd.position.set(pl[0], 0.012, pl[1]); pd.material = dirtM;
+        const plate = keep(B.MeshBuilder.CreateBox("bpPl", { width: 0.43, height: 0.02, depth: 0.43 }, scene)); plate.position.set(pl[0], 0.02, pl[1]); plate.rotation.y = Math.atan2(m[0] - pl[0], m[1] - pl[1]); plate.material = white;
+        const rub = keep(B.MeshBuilder.CreateBox("bpR", { width: 0.61, depth: 0.15, height: 0.03 }, scene)); rub.position.set(m[0], 0.23, m[1]); rub.rotation.y = plate.rotation.y; rub.material = white;
+        bullpens.push({ side: sx, mound: m, plate: pl });
+      }
+    }
+
     // ---- 大型ビジョン（中堅の上段） ----
     const [VW, VH] = pk.vision || [36, 18];
     const sbTex = new B.DynamicTexture("sbT", { width: 1024, height: Math.round(1024 * VH / VW) }, scene, true);
@@ -508,7 +525,7 @@
     sun.autoUpdateExtends = true;
 
     return {
-      night, dome, park: pk, ground, shadows, drawScoreboard,
+      night, dome, park: pk, ground, shadows, drawScoreboard, bullpens,
       addShadowCaster(m) { if (shadows) shadows.addShadowCaster(m, true); },
       fenceDist,
     };

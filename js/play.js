@@ -876,7 +876,7 @@
       anim: {
         ball, throws, marks, dur, hr: res.type === "hr",
         fielders: Object.fromEntries(KEYS.map(k => [k, F[k].keys])),
-        runners: run.map(r => ({ key: r.key, name: r.p.name, keys: r.keys, outT: r.out ? r.outT : null, scoredT: r.scored != null ? r.scored : null })),
+        runners: run.map(r => ({ key: r.key, name: r.p.name, player: r.p, keys: r.keys, outT: r.out ? r.outT : null, scoredT: r.scored != null ? r.scored : null })),
         third: third ? third.t : null,
       },
     };
