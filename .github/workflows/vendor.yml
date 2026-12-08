@@ -1,0 +1,31 @@
+name: vendor-babylon
+# 3D部品（Babylon.js）を vendor/ に取り込む。vendor/VERSION を変えると実行される
+on:
+  workflow_dispatch:
+  push:
+    paths: ["vendor/VERSION"]
+permissions:
+  contents: write
+jobs:
+  vendor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Download Babylon.js
+        run: |
+          V=$(cat vendor/VERSION)
+          mkdir -p /tmp/b && cd /tmp/b && npm init -y >/dev/null
+          npm install --no-save babylonjs@$V babylonjs-loaders@$V babylonjs-materials@$V
+          cp node_modules/babylonjs/babylon.js $GITHUB_WORKSPACE/vendor/babylon.js
+          cp node_modules/babylonjs-loaders/babylonjs.loaders.min.js $GITHUB_WORKSPACE/vendor/babylonjs.loaders.min.js
+          cp node_modules/babylonjs-materials/babylonjs.materials.min.js $GITHUB_WORKSPACE/vendor/babylonjs.materials.min.js
+          ls -la $GITHUB_WORKSPACE/vendor
+      - name: Commit
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add vendor
+          git diff --cached --quiet || git commit -m "Babylon.js を vendor に取り込み"
+          git push
