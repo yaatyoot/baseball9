@@ -66,12 +66,13 @@
     const myStarter = my.players.find(p => p.id === setup.sp) || E.autoStarter(my);
     const teams = userSide === 1 ? { away: op, home: my } : { away: my, home: op };
     const starters = [null, null]; starters[userSide] = myStarter;
-    G = new E.Game({ away: teams.away, home: teams.home, starters });
-    G.log.unshift({ text: `${gameInfo.label} ${gameInfo.day ? "デーゲーム" : "ナイター"}`, kind: "info" });
+    const park = (window.PlaySim && PlaySim.PARKS[teams.home.key]) || null;
+    G = new E.Game({ away: teams.away, home: teams.home, starters, park });
+    G.log.unshift({ text: `${gameInfo.label} ${park ? park.name + " " : ""}${gameInfo.day ? "デーゲーム" : "ナイター"}`, kind: "info" });
     mode = setup.mode;
     show("game");
     if (view) { view.dispose(); view = null; }
-    if (!window.__noBabylon && window.View3D) view = View3D.create($("#c3d"), { night: !gameInfo.day });
+    if (!window.__noBabylon && window.View3D) view = View3D.create($("#c3d"), { night: !gameInfo.day, park, fill: gameInfo.day ? 0.95 : 0.76, homeColor: teams.home.color, awayColor: teams.away.color });
     resizeOv();
     lastHalfKey = null;
     setTeamsIn3D(true);

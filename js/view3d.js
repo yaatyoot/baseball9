@@ -21,7 +21,7 @@
     engine.setHardwareScalingLevel(1 / Math.min(2, window.devicePixelRatio || 1));
     const scene = new B.Scene(engine);
     scene.clearColor = new B.Color4(0, 0, 0, 1);
-    const stadium = Stadium.build(scene, { night: !!opts.night });
+    const stadium = Stadium.build(scene, { night: !!opts.night, park: opts.park, fill: opts.fill, homeColor: opts.homeColor, awayColor: opts.awayColor });
 
     // ---- カメラ ----
     const cam = new B.FreeCamera("cam", V(0, 2.4, -5.6), scene);
@@ -479,6 +479,7 @@
       kind: "3d", setTeams, setBatterSide, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames,
       updateScoreboard: info => stadium.drawScoreboard(info),
       resize: onResize, isFlying: () => flying,
+      debugCam(c) { fielders.C && fielders.C.root.setEnabled(true); setCam("dbg", V(c[0], c[1], c[2]), V(c[3], c[4], c[5]), 5); },
       setVisible(v) { canvas.style.visibility = v ? "visible" : "hidden"; if (v) engine.resize(); },
       dispose() { window.removeEventListener("resize", onResize); engine.stopRenderLoop(); scene.dispose(); engine.dispose(); },
     };

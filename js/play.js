@@ -5,8 +5,19 @@
   "use strict";
   const B45 = 19.4, BD = Math.hypot(B45, B45);
   const BASE = [[0, 0], [B45, B45], [0, 2 * B45], [-B45, B45], [0, 0]];
-  const FENCE_LINE = 100, FENCE_CENTER = 122, FENCE_H = 4.0;
-  const fenceDist = a => FENCE_LINE + (FENCE_CENTER - FENCE_LINE) * Math.pow(Math.max(0, 1 - Math.abs(a) / (Math.PI / 4)), 1.15);
+  // 本拠地球場の広さ（両翼・左右中間・中堅・フェンスの高さ）
+  const PARKS = {
+    hawks: { key: "hawks", name: "みずほPayPayドーム福岡", short: "PayPayドーム", line: 100, gap: 110, center: 122, fenceH: 4.2, dome: true, roofH: 84, ledFence: true, vision: [60, 16] },
+    buffaloes: { key: "buffaloes", name: "京セラドーム大阪", short: "京セラドーム", line: 100, gap: 116, center: 122, fenceH: 4.2, dome: true, roofH: 80, ledFence: false, vision: [40, 13] },
+    generic: { key: "generic", name: "球場", short: "球場", line: 100, gap: 116, center: 122, fenceH: 4.0, dome: false, ledFence: false, vision: [36, 18] },
+  };
+  // 左右中間を通る滑らかなフェンスの線（中堅からの角度 a）
+  function makeFence(pk) {
+    const L = pk.line, G = pk.gap, Cn = pk.center;
+    return a => { const u = Math.min(1, Math.abs(a) / (Math.PI / 4)); return Cn * 2 * (u - 0.5) * (u - 1) - G * 4 * u * (u - 1) + L * 2 * u * (u - 0.5); };
+  }
+  let PARK = PARKS.generic, fenceDist = makeFence(PARK), FENCE_H = PARK.fenceH;
+  function setPark(pk) { pk = pk || PARKS.generic; if (pk === PARK) return; PARK = pk; fenceDist = makeFence(pk); FENCE_H = pk.fenceH; }
   // 守備位置（定位置）
   const POS = { P: [0, 18.6], C: [0, -1.0], "1B": [20.5, 24.5], "2B": [10, 35.5], SS: [-10.5, 35.5], "3B": [-19, 23.5], LF: [-33, 80], CF: [0, 94], RF: [33, 80] };
   const KEYS = Object.keys(POS);
@@ -84,6 +95,7 @@
   // ---- メイン ----
   // inp: { ev, la, ang, bunt, batter, bases[3], outs, fielders{key:player}, running(盗塁・エンドラン), seed, overrides{callIndex:bool} }
   function simulate(inp) {
+    setPark(inp.park);
     const rnd = mulberry(Math.imul((inp.seed >>> 0) || 1, 2654435761) ^ 0x5bd1e995);
     const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
     const ov = inp.overrides || {};
@@ -870,6 +882,6 @@
     };
   }
 
-  root.PlaySim = { C, simulate, flight, POS, BASE, fenceDist, FENCE_H, NAME, NUM };
+  root.PlaySim = { C, simulate, flight, POS, BASE, PARKS, makeFence, setPark, get fenceDist() { return fenceDist; }, NAME, NUM };
   if (typeof module !== "undefined" && module.exports) module.exports = root.PlaySim;
 })(typeof window !== "undefined" ? window : globalThis);

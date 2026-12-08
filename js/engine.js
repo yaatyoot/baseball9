@@ -137,6 +137,7 @@
       this.runsThisHalf = 0;
       this.strategy = null; // 次の一球の作戦（攻撃側）
       this.maxInning = opts.maxInning || 12;
+      this.park = opts.park || null;
       for (const s of this.side) this.initPitcher(s.pitcher);
       this.side.forEach(s => s.lineScore.push(0));
       this.emit(`試合開始 ${this.teams[0].short} 対 ${this.teams[1].short}`, "info");
@@ -420,7 +421,7 @@
       const fielders = {};
       for (const k of ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"]) fielders[k] = this.fielder(k);
       return Object.assign({
-        batter: this.batter, bases: this.bases.slice(), outs: this.outs, fielders,
+        batter: this.batter, bases: this.bases.slice(), outs: this.outs, fielders, park: this.park,
         running: this.strategy === "steal" || this.strategy === "hitrun",
         seed: Math.floor(R.rand() * 2147483647),
       }, o);
