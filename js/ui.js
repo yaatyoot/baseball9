@@ -6,6 +6,12 @@
   const $$ = s => Array.from(document.querySelectorAll(s));
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  // 能力値のランク（パワプロ式：S 90〜／A 80〜／B 70〜／C 60〜／D 50〜／E 40〜／F 20〜／G 0〜19）
+  const RANKS = [[90, "S"], [80, "A"], [70, "B"], [60, "C"], [50, "D"], [40, "E"], [20, "F"], [0, "G"]];
+  const rankOf = v => RANKS.find(r => v >= r[0])[1];
+  const rk = (label, v) => `${label}<span class="rk rk${rankOf(v)}">${rankOf(v)}</span>${v}`;
+  const rkt = (label, v) => `${label}${rankOf(v)}${v}`; // 色を使えない所（選択肢）用
+
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
@@ -37,7 +43,7 @@
     const sp = $("#spSel");
     const team = TEAMS[setup.team];
     const sps = team.players.filter(p => p.type === "pitcher" && p.role === "先発").sort((a, b) => b.ovr - a.ovr);
-    sp.innerHTML = sps.map(p => `<option value="${p.id}">${p.name}（総合${p.ovr}・${p.velo}km・制球${p.control}・スタミナ${p.stamina}）</option>`).join("");
+    sp.innerHTML = sps.map(p => `<option value="${p.id}">${p.name}（${rkt("総合", p.ovr)}・${p.velo}km・${rkt("制球", p.control)}・${rkt("スタミナ", p.stamina)}）</option>`).join("");
     setup.sp = sps[0] && sps[0].id;
     sp.onchange = () => { setup.sp = sp.value; };
   }
@@ -121,8 +127,8 @@
     if (!G.over) {
       const b = G.batter, p = G.pitcher, s = G.st(b), ps = G.ps(p);
       const slot = G.off.order[G.off.bat];
-      $("#info").innerHTML = `${G.off.bat + 1}番 ${E.POS_NAME[slot.pos]} <b>${b.name}</b><br>打率${b.stats ? b.stats.avg.toFixed(3).replace(/^0/, "") : "-"} ミ${b.meet} パ${b.power} 走${b.speed}<br>今日 ${s.ab}打数${s.h}安打`;
-      $("#info2").innerHTML = `投手 <b>${p.name}</b><br>${p.velo}km 制${p.control} ス${p.stamina}<br>${ps.pc}球`;
+      $("#info").innerHTML = `${G.off.bat + 1}番 ${E.POS_NAME[slot.pos]} <b>${b.name}</b><br>打率${b.stats ? b.stats.avg.toFixed(3).replace(/^0/, "") : "-"} ${rk("ミ", b.meet)} ${rk("パ", b.power)} ${rk("走", b.speed)}<br>今日 ${s.ab}打数${s.h}安打`;
+      $("#info2").innerHTML = `投手 <b>${p.name}</b><br>${p.velo}km ${rk("制", p.control)} ${rk("ス", p.stamina)}<br>${ps.pc}球`;
     }
     $("#modeBtn").textContent = mode === "manual" ? "手動 ▶ 自動" : "自動 ▶ 手動";
     $("#modeBtn").classList.toggle("on", mode === "auto");
@@ -551,8 +557,8 @@
     });
   }
   function openLineups() {
-    const block = s => `<div class="grp">${s.team.name}</div>` + s.order.map((o, i) => `<div class="li"><span>${i + 1}. ${E.POS_NAME[o.pos]} ${o.player.name}</span><small>ミ${o.player.meet} パ${o.player.power} 走${o.player.speed}</small></div>`).join("") +
-      `<div class="li"><span>投 ${s.pitcher.name}</span><small>${G.ps(s.pitcher).pc}球</small></div>`;
+    const block = s => `<div class="grp">${s.team.name}</div>` + s.order.map((o, i) => `<div class="li li2"><span>${i + 1}. ${E.POS_NAME[o.pos]} ${o.player.name}</span><small>${rk("ミ", o.player.meet)} ${rk("パ", o.player.power)} ${rk("走", o.player.speed)} ${rk("肩", o.player.arm)} ${rk("守", o.player.field)} ${rk("捕", o.player.catch)}</small></div>`).join("") +
+      `<div class="li li2"><span>投 ${s.pitcher.name}</span><small>${s.pitcher.velo}km ${rk("制", s.pitcher.control)} ${rk("ス", s.pitcher.stamina)} ${G.ps(s.pitcher).pc}球</small></div>`;
     sheet(`<h3>オーダー</h3>${block(G.side[0])}${block(G.side[1])}`);
   }
 
@@ -566,13 +572,13 @@
         <button class="pbtn" data-st="bunt">バント</button><button class="pbtn" data-st="steal" ${G.bases[0] || G.bases[1] ? "" : "disabled"}>盗塁</button>
         <button class="pbtn" data-st="hitrun" ${G.bases[0] ? "" : "disabled"}>エンドラン</button><button class="pbtn" data-st="">なし</button></div>`;
       html += `<div class="grp">代打（打者：${G.batter.name}）</div>`;
-      html += me.bench.map(p => `<button class="li" data-ph="${p.id}"><span>${p.name}<small>　${p.pos}</small></span><small>ミ${p.meet} パ${p.power} 走${p.speed}</small></button>`).join("") || `<div class="note">控え野手がいません</div>`;
+      html += me.bench.map(p => `<button class="li" data-ph="${p.id}"><span>${p.name}<small>　${p.pos}</small></span><small>${rk("ミ", p.meet)} ${rk("パ", p.power)} ${rk("走", p.speed)}</small></button>`).join("") || `<div class="note">控え野手がいません</div>`;
       const runners = G.bases.map((r, i) => r ? { r, i } : null).filter(Boolean);
       if (runners.length) {
         html += `<div class="grp">代走</div>`;
         for (const { r, i } of runners) {
-          html += `<div class="note" style="margin:6px 2px">${i + 1}塁：${r.name}（走${r.speed}）→</div>`;
-          html += me.bench.map(p => `<button class="li" data-pr="${p.id}" data-who="${r.id}"><span>${p.name}</span><small>走${p.speed}</small></button>`).join("");
+          html += `<div class="note" style="margin:6px 2px">${i + 1}塁：${r.name}（${rk("走", r.speed)}）→</div>`;
+          html += me.bench.map(p => `<button class="li" data-pr="${p.id}" data-who="${r.id}"><span>${p.name}</span><small>${rk("走", p.speed)}</small></button>`).join("");
         }
       }
     } else {
@@ -580,12 +586,12 @@
       html += `<div class="grp">継投（いまの投手：${G.pitcher.name} ${ps.pc}球）</div>`;
       html += me.bullpen.map(p => {
         const used = me.used.has(p.id);
-        return `<button class="li" data-rp="${p.id}" ${used ? "disabled" : ""}><span>${p.name}<small>　${p.role}</small></span><small>${p.velo}km 制${p.control} 総${p.ovr}${used ? "（登板済）" : ""}</small></button>`;
+        return `<button class="li" data-rp="${p.id}" ${used ? "disabled" : ""}><span>${p.name}<small>　${p.role}</small></span><small>${p.velo}km ${rk("制", p.control)} ${rk("総", p.ovr)}${used ? "（登板済）" : ""}</small></button>`;
       }).join("");
       html += `<div class="grp">その他</div><button class="li" id="ibb"><span>敬遠（${G.batter.name}）</span></button>`;
       html += `<div class="grp">守備交代</div>`;
-      html += me.order.map((o, i) => o.pos === "DH" ? "" : `<div class="note" style="margin:6px 2px">${E.POS_NAME[o.pos]} ${o.player.name}（守${o.player.field}）→</div>` +
-        me.bench.filter(p => p.pos === o.pos || (o.pos.match(/F$/) && p.pos === "OF") || (p.subPos || []).includes(o.pos)).map(p => `<button class="li" data-df="${p.id}" data-slot="${i}"><span>${p.name}</span><small>守${p.field} 肩${p.arm}</small></button>`).join("")).join("");
+      html += me.order.map((o, i) => o.pos === "DH" ? "" : `<div class="note" style="margin:6px 2px">${E.POS_NAME[o.pos]} ${o.player.name}（${rk("守", o.player.field)}）→</div>` +
+        me.bench.filter(p => p.pos === o.pos || (o.pos.match(/F$/) && p.pos === "OF") || (p.subPos || []).includes(o.pos)).map(p => `<button class="li" data-df="${p.id}" data-slot="${i}"><span>${p.name}</span><small>${rk("守", p.field)} ${rk("肩", p.arm)} ${rk("捕", p.catch)}</small></button>`).join("")).join("");
     }
     sheet(html);
     $$("#sheetIn [data-st]").forEach(b => b.onclick = () => { G.setStrategy(b.dataset.st || null); closeSheet(); if (mode === "manual" && G.half === userSide) renderPanelBat(); });
