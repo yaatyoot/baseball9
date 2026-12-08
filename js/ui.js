@@ -250,9 +250,36 @@
         ctx.fillStyle = l.side === "def" ? "#ffffff" : l.side === "out" ? "#ff5252" : l.side === "safe" ? "#69f0ae" : "#ffd34d"; ctx.fillText(l.text, l.x, l.y);
       }
     }
+    // 打球中：右上（スコアの下）に小さな地図（走者・打球・OUTランプ）
+    const ms = view && view.miniState && view.miniState();
+    if (ms) drawMini(ctx, ms);
     requestAnimationFrame(drawOverlay);
   }
   requestAnimationFrame(drawOverlay);
+  function drawMini(ctx, ms) {
+    const B45 = 19.4;
+    const W = ctx.canvas.clientWidth || ctx.canvas.width;
+    const sb = $("#sbox").getBoundingClientRect(), st = $("#stage").getBoundingClientRect();
+    const S = 36, cx = W - 16 - 34, cy = sb.bottom - st.top + 14 + S * 0.75;
+    const k = S / 27.4;   // 塁間 19.4m の対角が地図で S
+    const map = (x, z) => ({ x: cx + x * k, y: cy - (z - B45) * k });
+    // 内野の菱形
+    ctx.save();
+    const P = [[0, 0], [B45, B45], [0, 2 * B45], [-B45, B45]].map(([x, z]) => map(x, z));
+    ctx.fillStyle = "rgba(40,90,40,.55)"; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); P.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#ffffff"; for (const p of P) { ctx.beginPath(); ctx.rect(p.x - 3, p.y - 3, 6, 6); ctx.fill(); }
+    // 走者と打球
+    ctx.fillStyle = "#ffd34d"; for (const [x, z] of ms.runners) { const p = map(x, z); if (Math.abs(p.x - cx) < S * 1.4 && Math.abs(p.y - cy) < S * 1.4) { ctx.beginPath(); ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2); ctx.fill(); } }
+    if (ms.ball) { const p = map(ms.ball[0], ms.ball[1]); if (Math.abs(p.x - cx) < S * 1.4 && Math.abs(p.y - cy) < S * 1.4) { ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2); ctx.fill(); } }
+    // OUT ランプ
+    const outs = Math.min(3, (ui.outs0 || 0) + ms.outs);
+    const ox = cx - 31, oy = cy + S * 0.72 + 6;
+    ctx.fillStyle = "rgba(10,12,16,.85)"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(ox, oy, 62, 16, 8) : ctx.rect(ox, oy, 62, 16); ctx.fill();
+    ctx.font = "bold 10px -apple-system, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = "#ffffff"; ctx.fillText("OUT", ox + 6, oy + 12);
+    for (let i = 0; i < 2; i++) { ctx.fillStyle = i < outs ? "#ff3b3b" : "#555b63"; ctx.beginPath(); ctx.arc(ox + 36 + i * 11, oy + 8, 4, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
 
   // ================= 入力 =================
   const stage = $("#stage");
@@ -469,6 +496,7 @@
     if (res.call === "inplay" && res.batted) {
       main = res.batted.text;
       if (res.batted.type === "hr") flash("HOME RUN!", res.batted.text.replace("ホームラン！", ""), 3200, true);
+      ui.outs0 = res.before ? res.before.outs : G.outs;
       if (view && res.batted.anim) await view.playPlay(res.batted);
       // リクエスト（ビデオ判定）
       const rq = await maybeRequest(res, before);
@@ -520,6 +548,7 @@
     const who = side === userSide && mode === "manual" ? "リクエスト" : `${G.side[side].team.short}がリクエスト`;
     flash(who, "リプレイで検証中…", 1500);
     await sleep(1500);
+    ui.outs0 = res.before ? res.before.outs : G.outs;
     if (view && B.anim) await view.playPlay(B, { slow: true, focus: call });
     const r = G.review(res, call.i);
     if (!r) return null;

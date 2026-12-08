@@ -496,6 +496,40 @@
     }
 
     let callMarks = [];
+    // ---- グラブの目印 ----
+    let gloveMarks = [], gloveMat = null, play = null;
+    function gloveMaterial() {
+      if (gloveMat) return gloveMat;
+      const t = new B.DynamicTexture("gloveT", { width: 128, height: 128 }, scene, true), c = t.getContext();
+      c.clearRect(0, 0, 128, 128);
+      c.fillStyle = "rgba(120,90,60,.35)"; c.beginPath(); c.arc(64, 64, 60, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "rgba(245,225,190,.85)"; c.strokeStyle = "rgba(150,110,70,.9)"; c.lineWidth = 3;
+      // 手のひらと指4本・親指
+      c.beginPath(); c.ellipse(64, 78, 30, 26, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+      for (let i = 0; i < 4; i++) { c.beginPath(); c.ellipse(42 + i * 14, 44, 7, 20, (i - 1.5) * 0.12, 0, Math.PI * 2); c.fill(); c.stroke(); }
+      c.beginPath(); c.ellipse(98, 76, 8, 16, 0.6, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.strokeStyle = "rgba(150,110,70,.7)"; c.beginPath(); c.moveTo(44, 80); c.lineTo(84, 80); c.moveTo(48, 92); c.lineTo(80, 92); c.stroke();
+      t.hasAlpha = true; t.update();
+      const m = new B.StandardMaterial("gloveM", scene); m.diffuseTexture = t; m.useAlphaFromDiffuseTexture = true; m.disableLighting = true; m.emissiveColor = new B.Color3(1, 1, 1); m.zOffset = -3; m.backFaceCulling = false;
+      return (gloveMat = m);
+    }
+    function addGlove(x, z) {
+      const g = B.MeshBuilder.CreateGround("glove", { width: 3.2, height: 3.2 }, scene);
+      g.position.set(x, 0.03, z); g.material = gloveMaterial(); g.isPickable = false; gloveMarks.push(g);
+    }
+    function clearGloves() { for (const g of gloveMarks) g.dispose(); gloveMarks = []; }
+    // 右上の小さな地図に出すもの（走者・打球・この打球で増えたアウト）
+    function miniState() {
+      if (!play) return null;
+      const t = play.t;
+      return {
+        ball: play.ball,
+        runners: play.rs.filter(r => !((r.outT != null && t > r.outT + 0.3) || (r.scoredT != null && t > r.scoredT))).map(r => [r.p.root.position.x, r.p.root.position.z]),
+        outs: play.rs.filter(r => r.outT != null && t > r.outT).length,
+      };
+    }
+    // 英字名：Y.MATSUMOTO → Y.Matsumoto
+    const enName = s => s ? s.split(".").map(w => w.length > 1 ? w[0] + w.slice(1).toLowerCase() : w).join(".") : "";
     async function playPlay(pl, opt) {
       opt = opt || {};
       const A = pl.anim;
@@ -510,8 +544,17 @@
       const drawn = new Set();
       ball.isVisible = true; ballShadow.isVisible = true; startTrail(hr ? 60 : 36, 0.07);
       timeScale = opt.slow ? 0.45 : hr ? 0.6 : 1;
-      const followCam = (x, z, hgt) => setCam("top", V(x * 0.55, hgt, z * 0.55 - 24), V(x * 0.7, 0, z * 0.7 + 10), 0.9);
-      followCam(0, 20, 44);
+      // 9イニングス2013風：真上寄り（約70度）から寄って打球を追う
+      const followCam = (x, z, hgt) => setCam("top", V(x, hgt, z - hgt * 0.36), V(x, 0, z), 1.1, 0.82);
+      followCam(0, 8, 22);
+      // 捕球・カバーに向かう地点に半透明のグラブの目印
+      clearGloves();
+      for (const o of fl) {
+        const ks = o.keys; if (!ks || !ks.length) continue;
+        const end = at2(ks, A.dur), st = o.last;
+        if (Math.hypot(end[0] - st[0], end[1] - st[1]) > 3) addGlove(end[0], end[1]);
+      }
+      play = { rs, t: 0 };
       let tPrev = 0, fw = false, maxD = 0;
       await anim(A.dur * 1000, k => {
         const t = k * A.dur, dt = t - tPrev; tPrev = t;
@@ -542,11 +585,13 @@
           setCam("replay", V(fb[0] * 1.25 + (fb[0] >= 0 ? 6 : -6), 3.2, fb[1] - 7), V(fb[0], 0.6, fb[1]), 1.2);
           if (t > opt.focus.t - 0.4 && t < opt.focus.t + 0.3) timeScale = 0.2; else timeScale = 0.45;
         } else if (!hr || !fw) {
-          const hgt = 36 + Math.min(50, maxD * 0.3);
+          const hgt = 20 + Math.min(22, Math.max(0, bq[1]) * 0.5) + Math.min(10, maxD * 0.05);
           followCam(bq[0], bq[2], hgt);
         }
+        play.t = t; play.ball = [bq[0], bq[2]];
       });
       // 後片付け
+      clearGloves(); play = null;
       callMarks = [];
       timeScale = 1; stopTrail(); ball.isVisible = false; ballShadow.isVisible = false; clearThrowLines(); clearRunners();
       resetFielders();
@@ -586,8 +631,8 @@
     function nameLabels() {
       if (camMode === "bat") return [];
       const out = [];
-      for (const f of Object.values(fielders)) if (f.name) { const p = project(f.root.position.x, 2.1, f.root.position.z); if (!p.behind) out.push({ text: f.name, x: p.x, y: p.y, side: "def" }); }
-      for (const r of runners) if (r.name && r.root.isEnabled()) { const p = project(r.root.position.x, 2.1, r.root.position.z); if (!p.behind) out.push({ text: r.name, x: p.x, y: p.y, side: "off" }); }
+      for (const f of Object.values(fielders)) if (f.name) { const p = project(f.root.position.x, 2.1, f.root.position.z); if (!p.behind) out.push({ text: enName(f.en) || f.name, x: p.x, y: p.y, side: "def" }); }
+      for (const r of runners) if (r.name && r.root.isEnabled()) { const p = project(r.root.position.x, 2.1, r.root.position.z); if (!p.behind) out.push({ text: enName(r.en) || r.name, x: p.x, y: p.y, side: "off" }); }
       for (const m of callMarks) { const p = project(m.x, 3.2, m.z); if (!p.behind) out.push({ text: m.out ? "アウト" : "セーフ", x: p.x, y: p.y - 14, side: m.out ? "out" : "safe", big: true }); }
       const W = canvas.clientWidth, H = canvas.clientHeight;
       return out.filter(l => l.x > 0 && l.x < W && l.y > 12 && l.y < H - 8);
@@ -596,7 +641,7 @@
 
     battingCam(true);
     return {
-      kind: "3d", setTeams, setBatter, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames,
+      kind: "3d", setTeams, setBatter, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames, miniState,
       updateScoreboard: info => stadium.drawScoreboard(info),
       resize: onResize, isFlying: () => flying,
       squareBunt,

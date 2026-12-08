@@ -654,7 +654,7 @@
       }
       const hips = N.hips, hipY = hips.position.y;
       const legs = ["L", "R"].map(sfx => ({ thigh: N["thigh" + sfx], knee: N["knee" + sfx], foot: N["foot" + sfx] }));
-      return { root, hips, spine, chest, head, legs, arms, fist: (i, k) => fist(arms[i], k), name: p ? p.name : "", pid: p ? p.id : null, build: { s, g }, hipY, hipX: Math.abs(legs[0].thigh.position.x), legK: hipY / 0.95 };
+      return { root, hips, spine, chest, head, legs, arms, fist: (i, k) => fist(arms[i], k), name: p ? p.name : "", en: p ? p.en || "" : "", pid: p ? p.id : null, build: { s, g }, hipY, hipX: Math.abs(legs[0].thigh.position.x), legK: hipY / 0.95 };
     }
     const OUTLINE = new B.Color3(0.06, 0.06, 0.07);
     let _blobMat = null;
