@@ -220,8 +220,9 @@
     if (view) {
       ctx.font = "bold 11px -apple-system, sans-serif"; ctx.textAlign = "center";
       for (const l of view.nameLabels()) {
-        ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,.7)"; ctx.strokeText(l.text, l.x, l.y);
-        ctx.fillStyle = l.side === "def" ? "#ffffff" : "#ffd34d"; ctx.fillText(l.text, l.x, l.y);
+        ctx.font = l.big ? "900 18px -apple-system, sans-serif" : "bold 11px -apple-system, sans-serif";
+        ctx.lineWidth = l.big ? 4 : 3; ctx.strokeStyle = "rgba(0,0,0,.75)"; ctx.strokeText(l.text, l.x, l.y);
+        ctx.fillStyle = l.side === "def" ? "#ffffff" : l.side === "out" ? "#ff5252" : l.side === "safe" ? "#69f0ae" : "#ffd34d"; ctx.fillText(l.text, l.x, l.y);
       }
     }
     requestAnimationFrame(drawOverlay);
@@ -408,7 +409,7 @@
   // ---- 一球の結果：エンジンで決めて、3Dで見せる ----
   async function resolveAndShow(pt, swing, timing, cpuBat) {
     const hk = G.inning + "-" + G.half;
-    const before = { bases: G.bases.slice(), batter: G.batter, logLen: G.log.length };
+    const before = { bases: G.bases.slice(), batter: G.batter, logLen: G.log.length, half: G.half };
     const res = G.resolvePitch(pt, swing);
     if (!res) return;
     if (cpuBat && view && (res.call === "swstrike" || res.call === "foul" || res.call === "inplay")) view.swing("normal");
@@ -421,24 +422,12 @@
     if (view && (res.call === "foul" || res.call === "inplay")) view.contactFx(res.batted ? clamp((res.batted.ev - 120) / 40, 0.4, 1.3) : 0.5);
     if (res.call === "inplay" && res.batted) {
       main = res.batted.text;
-      const newLogs = G.log.slice(before.logLen);
-      const scored = newLogs.filter(l => l.kind === "score").map(l => l.text.split(" ホームイン")[0]);
-      if (view && res.batted.kind !== "バント") {
-        const runners = [];
-        before.bases.forEach((r, i) => {
-          if (!r) return;
-          const ai = G.bases.indexOf(r);
-          const to = ai >= 0 ? ai + 1 : scored.includes(r.name) ? 4 : i + 1;
-          runners.push({ name: r.name, from: i + 1, to, speed: r.speed });
-        });
-        const bi = G.bases.indexOf(before.batter);
-        const batterTo = res.batted.bases === 4 ? 4 : bi >= 0 ? bi + 1 : scored.includes(before.batter.name) ? 4 : 1;
-        if (res.batted.bases === 4) flash("HOME RUN!", res.batted.text.replace("ホームラン！", ""), 3200, true);
-        await view.playBall(res.batted, {
-          batterName: before.batter.name, batterSpeed: before.batter.speed, batterTo, runners,
-          dp: newLogs.some(l => l.text === "併殺打"), sacFly: newLogs.some(l => l.text === "犠牲フライ"),
-        });
-      }
+      if (res.batted.type === "hr") flash("HOME RUN!", res.batted.text.replace("ホームラン！", ""), 3200, true);
+      if (view && res.batted.anim) await view.playPlay(res.batted);
+      // リクエスト（ビデオ判定）
+      const rq = await maybeRequest(res, before);
+      if (rq) main = rq;
+      else if (res.batted.text) main = res.batted.text;
     }
     if (res.paEnd && res.call !== "inplay") {
       if (res.call === "swstrike") main = "空振り三振";
@@ -456,6 +445,57 @@
       if (lastInning) { flash("チェンジ", lastInning.text, 1000); await sleep(1000); }
     }
     setTeamsIn3D();
+  }
+
+  // ---- リクエスト：際どい判定を映像で見直す（1試合2回まで。覆れば回数は減らない） ----
+  async function maybeRequest(res, before) {
+    const B = res.batted;
+    if (!B || !B.calls || !B.calls.length || G.over && !res.requestable) return null;
+    const offSide = before.half, defSide = 1 - before.half;
+    if (!G.requests) G.requests = [2, 2];
+    // 各チームにとって不利な際どい判定（最後のもの）
+    const against = side => {
+      const list = (res.requestable || []).filter(c => side === offSide ? c.out : !c.out);
+      return list.length ? list[list.length - 1] : null;
+    };
+    let side = null, call = null;
+    for (const s of [userSide, 1 - userSide]) {
+      const c = against(s);
+      if (!c || G.requests[s] <= 0) continue;
+      if (s === userSide && mode === "manual") {
+        const ok = await askRequest(c);
+        if (ok) { side = s; call = c; break; }
+      } else {
+        const wrong = c.out !== c.truth;
+        if (Math.random() < (wrong ? 0.8 : 0.12)) { side = s; call = c; break; }
+      }
+    }
+    if (call == null) return null;
+    const who = side === userSide && mode === "manual" ? "リクエスト" : `${G.side[side].team.short}がリクエスト`;
+    flash(who, "リプレイで検証中…", 1500);
+    await sleep(1500);
+    if (view && B.anim) await view.playPlay(B, { slow: true, focus: call });
+    const r = G.review(res, call.i);
+    if (!r) return null;
+    if (r.overturned) {
+      flash(`判定変更：${call.truth ? "アウト" : "セーフ"}`, r.play.text, 1800);
+    } else {
+      G.requests[side]--;
+      flash(`判定どおり：${call.out ? "アウト" : "セーフ"}`, `残りのリクエスト ${G.requests[side]}回`, 1800);
+    }
+    renderScore(); renderFeed(); updateBoard();
+    await sleep(1800);
+    return null;
+  }
+  function askRequest(c) {
+    return new Promise(res => {
+      const btn = $("#reqBtn");
+      btn.innerHTML = `リクエスト<small>${["本塁", "一塁", "二塁", "三塁", "本塁"][c.base]}の${c.out ? "アウト" : "セーフ"}　残り${G.requests[userSide]}回</small>`;
+      btn.classList.add("on");
+      const done = v => { clearTimeout(tm); btn.classList.remove("on"); btn.onclick = null; res(v); };
+      btn.onclick = e => { e.stopPropagation(); done(true); };
+      const tm = setTimeout(() => done(false), 4000);
+    });
   }
 
   // ================= モード切替・采配 =================
@@ -559,6 +599,7 @@
 
   // 自動テスト用
   window.__game = () => G;
+  window.__view = () => view;
   window.__ui = ui;
   window.__inp = inp;
 })();

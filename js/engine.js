@@ -18,6 +18,8 @@
     },
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  // 打球の強さと角度の係数（NPBの成績に合うよう調整）
+  const K = { missSd: 1.0, laBase: 13, laK: 33, ev0: 120, evQ: 50, evP: 0.35, evMiss: 16 };
 
   // ---- 球種 ----
   // dx,dy: 変化の向き（右投手・捕手視点。左投手は dx を反転）。spd: ストレートとの球速差
@@ -288,6 +290,15 @@
       const res = { pitch: pt, inZone: inZ, call: null, batted: null, text: "" };
       const head = `${pt.type} ${pt.speed}km ${courseName(pt.x, pt.y, b.bats)}`;
 
+      // ボーク：走者がいるときの不正な投球動作。投球は無効で走者が1つ進む
+      if (this.bases.some(x => x) && R.rand() < 0.00045) {
+        ps.pc--; this.paPitch--;
+        res.call = "balk"; res.text = `${p.name} ボーク`;
+        this.emit(res.text, "result");
+        this.advanceAll(1, "ボーク");
+        if (this.checkWalkoff()) res.paEnd = true;
+        return res;
+      }
       // 盗塁
       if (this.strategy === "steal" || this.strategy === "hitrun") this.tryStealOnPitch(res);
 
@@ -326,7 +337,7 @@
           spray = pullSign * clamp(-swing.timing / 90, -1.2, 1.2);
           if (swing.type === "pull") spray += pullSign * 0.6;
           if (swing.type === "oppo") spray -= pullSign * 0.6;
-          la = 3 + b.traj * 4 + R.n() * 22 + (pt.y < -0.5 ? -5 : pt.y > 0.5 ? 4 : 0) + (swing.type === "upper" ? 13 : swing.type === "down" ? -13 : 0);
+          la = swing.type === "upper" ? 0.45 : swing.type === "down" ? -0.45 : 0; // 打ち上げ・たたきつけ
           res.power = !!swing.power;
         }
       } else if (manual) {
@@ -340,7 +351,7 @@
           const tf = t < 30 ? 1 : t < 90 ? 1 - (t - 30) / 120 : 0.5 - (t - 90) / 140;
           sweet = clamp(spot * 0.75 + tf * 0.45, 0, 1.15);
           if (t > 95 || spot < 0.12) { res.call = "foul"; }
-          la = 12 + (pt.y - swing.cy) / r * 28 + R.n() * 6;
+          la = clamp((pt.y - swing.cy) / r, -1, 1) * 0.6;
           spray = clamp(-swing.timing / 90, -1.2, 1.2) * (b.bats === "左" ? -1 : 1);
         }
       } else {
@@ -351,7 +362,7 @@
         if (contact) {
           if (R.rand() < (inZ ? 0.45 : 0.55)) res.call = "foul";
           sweet = clamp(0.55 + R.n() * 0.28 + (b.meet - 50) * 0.004 - (p.control - 50) * 0.0015 - pt.brk * 0.015 - (inZ ? 0 : 0.15), 0, 1.15);
-          la = null; spray = R.n() * 0.6;
+          la = 0; spray = R.n() * 0.6;
         }
       }
       if (!contact) {
@@ -363,8 +374,19 @@
         if (this.strikes < 2) this.strikes++;
         return this.finishPitch(res);
       }
+      // 打撃妨害（捕手のミットにバットが当たる）
+      if (R.rand() < 0.0007) {
+        res.call = "ci"; res.text = `${head} 打撃妨害`;
+        return this.finishPitch(res);
+      }
       res.call = "inplay";
       res.batted = this.battedBall(b, sweet, la, spray, pt, res.power);
+      if (res.batted.foul) {
+        res.foulPlay = res.batted; res.batted = null;
+        res.call = "foul"; res.text = `${head} ファウル`;
+        if (this.strikes < 2) this.strikes++;
+        return this.finishPitch(res);
+      }
       res.text = `${head} → ${res.batted.text}`;
       return this.finishPitch(res);
     }
@@ -384,79 +406,45 @@
       return R.rand() < clamp(ps, 0.02, 0.95);
     }
 
-    // 打球の結果
-    battedBall(b, sweet, la, spray, pt, power) {
-      const ev = 125 + sweet * 40 + (b.power - 50) * 0.32 + R.n() * 5 + (power ? 9 : 0);     // 打球速度 km/h
-      if (la == null) la = 3 + b.traj * 4 + R.n() * 24 + (pt.y < -0.5 ? -5 : pt.y > 0.5 ? 4 : 0);
-      la = clamp(la, -30, 80);
-      const dir = clamp(spray + R.n() * 0.25, -1.3, 1.3); // -1=三塁線 +1=一塁線
-      const kind = la < 10 ? "ゴロ" : la < 25 ? "ライナー" : la < 50 ? "フライ" : "ポップフライ";
-      const rad = la * Math.PI / 180;
-      const dist = Math.max(5, (ev - 100) * 1.76 * Math.sqrt(Math.max(0.05, Math.sin(2 * Math.max(rad, 0.05)))) * (la < 10 ? 0.45 : 1));
-      const field = dir < -0.33 ? "L" : dir > 0.33 ? "R" : "C";
-      const fence = FENCE[field] + Math.abs(dir) * 0; // 左右は100m、中堅122m（中間は補間）
-      const fenceD = 100 + (1 - Math.min(1, Math.abs(dir))) * 22;
-      const defAvg = pos => { const f = this.fielder(pos); return f ? (f.field + f.catch) / 2 : 50; };
-      const B = { ev, la, dir, dist, kind, field };
-      let out = false, bases = 0, fielderPos;
-
-      const ofPos = field === "L" ? "LF" : field === "R" ? "RF" : "CF";
-      const ifPos = dir < -0.55 ? "3B" : dir < 0 ? "SS" : dir < 0.55 ? "2B" : "1B";
-
-      if (kind === "ゴロ") {
-        fielderPos = ifPos;
-        const df = defAvg(ifPos);
-        let ph = 0.19 + (ev - 140) * 0.0065 + (b.speed - 50) * 0.002 - (df - 55) * 0.003;
-        if (R.rand() < clamp(ph, 0.05, 0.6)) { bases = (Math.abs(dir) > 0.8 && ev > 145 && R.rand() < 0.4) ? 2 : 1; fielderPos = ofPos; }
-        else out = true;
-      } else if (kind === "ライナー") {
-        fielderPos = dist > 55 ? ofPos : ifPos;
-        const df = defAvg(fielderPos);
-        const ph = 0.55 + (ev - 140) * 0.006 - (df - 55) * 0.003;
-        if (R.rand() < clamp(ph, 0.25, 0.85)) {
-          bases = dist > 50 ? (R.rand() < 0.38 + (b.speed > 75 ? 0.15 : 0) ? 2 : 1) : 1;
-          if (bases === 2 && b.speed >= 70 && R.rand() < 0.08) bases = 3;
-        } else out = true;
-      } else if (kind === "フライ") {
-        fielderPos = dist > 45 ? ofPos : ifPos;
-        if (dist >= fenceD) { bases = 4; }
-        else {
-          const df = defAvg(fielderPos);
-          const ph = dist > fenceD - 12 ? 0.42 : dist > 70 ? 0.14 : 0.05;
-          if (R.rand() < clamp(ph - (df - 55) * 0.003, 0.02, 0.6)) {
-            bases = dist > fenceD - 12 ? (b.speed >= 70 && R.rand() < 0.2 ? 3 : 2) : 1;
-          } else out = true;
-        }
-      } else { fielderPos = ifPos; out = R.rand() < 0.985; if (!out) bases = 1; }
-
-      // 失策
-      let error = false;
-      if (out) {
-        const f = this.fielder(fielderPos);
-        const pe = 0.012 + (f ? (55 - f.catch) * 0.0004 : 0);
-        if (R.rand() < clamp(pe, 0.002, 0.04)) { error = true; out = false; bases = 1; }
-      }
-      B.out = out; B.bases = bases; B.error = error; B.fielder = fielderPos;
-      const fn = POS_NAME[fielderPos];
-      if (error) B.text = `${fn}${kind === "ゴロ" ? "ゴロ" : "飛"}の失策`;
-      else if (bases === 4) B.text = `ホームラン！（${Math.round(dist)}m）`;
-      else if (out) B.text = kind === "ゴロ" ? `${fn}ゴロ` : kind === "ライナー" ? `${fn}直` : `${fn}飛`;
-      else B.text = ["", `${fn}安`, `${fn}二塁打`, `${fn}三塁打`][bases];
-      return B;
+    // 打球の結果：打球速度・角度・方向を決め、守備と走塁は PlaySim で物理的に計算する
+    battedBall(b, sweet, laAdj, spray, pt, power) {
+      // 芯からのずれ：下を打つと上がり、上を打つとゴロ。ずれるほど打球は弱い
+      const q = clamp(sweet, 0, 1.15);
+      const miss = R.n() * (1.2 - Math.min(q, 1.05)) * K.missSd + (laAdj || 0) + (pt.y < -0.5 ? -0.12 : pt.y > 0.5 ? 0.1 : 0) + (b.traj - 2.5) * 0.08;
+      const la = clamp(K.laBase + miss * K.laK + R.n() * 5, -40, 85);
+      const ev = K.ev0 + q * K.evQ + (b.power - 50) * K.evP - Math.abs(miss) * K.evMiss + R.n() * 5 + (power ? 7 : 0);     // 打球速度 km/h
+      const dir = clamp(spray + R.n() * 0.25, -1.45, 1.45); // -1=三塁線 +1=一塁線（±1.1より外はファウル）
+      return this.runPlay({ ev, la, ang: dir * 0.71 });
+    }
+    playInput(o) {
+      const fielders = {};
+      for (const k of ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"]) fielders[k] = this.fielder(k);
+      return Object.assign({
+        batter: this.batter, bases: this.bases.slice(), outs: this.outs, fielders,
+        running: this.strategy === "steal" || this.strategy === "hitrun",
+        seed: Math.floor(R.rand() * 2147483647),
+      }, o);
+    }
+    runPlay(o, overrides) {
+      const inp = this.playInput(o);
+      const P = root.PlaySim || (typeof require !== "undefined" ? require("./play.js") : null);
+      const pl = P.simulate(Object.assign({}, inp, { overrides }));
+      pl.input = inp;
+      return pl;
     }
 
     bunt(pt, res, head) {
-      const b = this.batter;
       res.call = "bunt";
       const inZ = res.inZone;
-      if (!inZ && R.rand() < 0.7) { res.call = "ball"; this.balls++; res.text = `${head} バント見送り ボール`; this.strategy = this.strategy; return res; }
-      const r = R.rand();
-      if (r < 0.22) { res.call = "foul"; if (this.strikes < 2) this.strikes++; else { this.strikes++; } res.text = `${head} バントファウル`; if (this.strikes >= 3) res.text += "（スリーバント失敗）"; return res; }
+      if (!inZ && R.rand() < 0.7) { res.call = "ball"; this.balls++; res.text = `${head} バント見送り ボール`; return res; }
+      if (R.rand() < 0.2) { res.call = "foul"; this.strikes++; res.text = `${head} バントファウル`; if (this.strikes >= 3) res.text += "（スリーバント失敗）"; return res; }
+      const b = this.batter;
+      const side = R.rand() < 0.62 ? -1 : 1;
+      const pl = this.runPlay({ bunt: true, ev: 42 + R.rand() * 26 - (b.meet - 50) * 0.08, la: -22 + R.rand() * 16, ang: side * (0.25 + R.rand() * 0.42) });
+      if (pl.foul) { res.call = "foul"; this.strikes++; res.text = `${head} バントファウル`; if (this.strikes >= 3) res.text += "（スリーバント失敗）"; return res; }
       res.call = "inplay";
-      if (r < 0.86) res.batted = { kind: "バント", out: true, bases: 0, sac: true, text: "送りバント成功", fielder: "P" };
-      else if (r < 0.95) res.batted = { kind: "バント", out: true, bases: 0, lead: true, text: "バント失敗（先の走者アウト）", fielder: "P" };
-      else res.batted = { kind: "バント", out: false, bases: 1, text: "バントヒット", fielder: "3B" };
-      res.text = `${head} → ${res.batted.text}`;
+      res.batted = pl;
+      res.text = `${head} → ${pl.text}`;
       return res;
     }
 
@@ -472,8 +460,9 @@
     // 一球の後処理（カウント・アウト・走者）
     finishPitch(res) {
       const b = this.batter, p = this.pitcher, ps = this.ps(p), sb = this.st(b);
+      const pt = res.pitch;
       // 盗塁（打球がなかった場合のみ有効）
-      if (res.steal && res.call !== "inplay" && res.call !== "hbp") {
+      if (res.steal && res.call !== "inplay" && res.call !== "hbp" && res.call !== "ci") {
         const s = res.steal;
         if (s.ok) {
           this.bases[s.from + 1] = s.runner; this.bases[s.from] = null; this.st(s.runner).sb++;
@@ -487,18 +476,64 @@
       this.emit(res.text, res.call === "inplay" ? "result" : "pitch");
       if (this.checkThirdOut(res)) return res;
 
+      if (res.call === "ci") {
+        sb.pa++; ps.bf++; this.def.errors++;
+        this.emit(`${b.name} 打撃妨害で出塁`, "result");
+        this.walk(false, true); this.afterPA(); res.paEnd = true; return res;
+      }
       if (res.call === "hbp") { this.emit(`${b.name} 死球`, "result"); this.walk(false); this.afterPA(); res.paEnd = true; return res; }
       if (this.balls >= 4) { this.emit(`${b.name} 四球`, "result"); this.walk(false); this.afterPA(); res.paEnd = true; return res; }
       if (this.strikes >= 3) {
         sb.pa++; sb.ab++; sb.k++; ps.k++; ps.bf++;
+        // 振り逃げ：一塁が空いているか2アウトで、捕手が第3ストライクを捕れなかったとき
+        const c = this.fielder("C");
+        const canRun = !this.bases[0] || this.outs === 2;
+        const pDrop = 0.006 + (pt && pt.y < -1.1 ? 0.07 : 0) * (pt && pt.brk >= 3 ? 1 : 0.4) + (c ? (55 - c.catch) * 0.0002 : 0);
+        if (res.call !== "bunt" && canRun && R.rand() < pDrop) {
+          res.dropped = true;
+          const safe = R.rand() < 0.3;
+          if (safe) {
+            this.emit(`${b.name} 三振（振り逃げで一塁へ）`, "result");
+            res.paEnd = true;
+            this.walk(false, true, true);
+            this.afterPA(); return res;
+          }
+          this.emit(`${b.name} 振り逃げ失敗（捕手から一塁へ送球）`, "result");
+        } else this.emit(`${b.name} 三振`, "result");
         this.outs++; ps.outs++;
-        this.emit(`${b.name} 三振`, "result");
         res.paEnd = true;
         if (!this.checkThirdOut(res)) this.afterPA();
         return res;
       }
-      if (res.call === "inplay") { this.applyBatted(res); res.paEnd = true; }
+      if (res.call === "inplay") { this.applyBatted(res); res.paEnd = true; return res; }
+      // 暴投・捕逸：走者が1つ進む
+      if (this.bases.some(x => x) && (res.call === "ball" || res.call === "strike" || res.call === "swstrike")) {
+        const c = this.fielder("C");
+        const low = pt && pt.y < -1.15, wide = pt && Math.abs(pt.x) > 1.5;
+        const pWP = 0.0022 + (low ? 0.028 * (pt.brk >= 3 ? 1 : 0.35) : 0) + (wide ? 0.006 : 0);
+        const pPB = 0.0006 + (c ? (55 - c.catch) * 0.00002 : 0);
+        const r = R.rand();
+        if (r < pWP + pPB) {
+          const kind = r < pWP ? "暴投" : "捕逸";
+          res.wp = kind;
+          this.emit(`${kind}`, "result");
+          res.text += `／${kind}`;
+          this.advanceAll(1, kind);
+          if (this.checkWalkoff()) res.paEnd = true;
+        }
+      }
       return res;
+    }
+
+    // 全走者が n 個進む（ボーク・暴投など。打者は動かない）
+    advanceAll(n, why) {
+      for (let i = 2; i >= 0; i--) {
+        const r = this.bases[i]; if (!r) continue;
+        const nb = i + n;
+        this.bases[i] = null;
+        if (nb >= 3) this.score(r, null, true);
+        else this.bases[nb] = r;
+      }
     }
 
     checkThirdOut(res) {
@@ -506,9 +541,9 @@
       return false;
     }
 
-    walk(intentional) {
+    walk(intentional, notBB, already) {
       const b = this.batter, ps = this.ps(this.pitcher), sb = this.st(b);
-      sb.pa++; sb.bb++; ps.bb++; ps.bf++;
+      if (!notBB) { sb.pa++; sb.bb++; ps.bb++; ps.bf++; }
       // 押し出し
       if (this.bases[0]) {
         if (this.bases[1]) {
@@ -530,71 +565,96 @@
       this.emit(`${runner.name} ホームイン（${this.side[0].runs}-${this.side[1].runs}）`, "score");
     }
 
+    // 状態の保存と復元（リクエストで判定が覆ったときに使う）
+    snapshot() {
+      return {
+        outs: this.outs, balls: this.balls, strikes: this.strikes, bases: this.bases.slice(),
+        inning: this.inning, half: this.half, over: this.over, winner: this.winner, runsThisHalf: this.runsThisHalf,
+        side: this.side.map(x => ({ bat: x.bat, runs: x.runs, hits: x.hits, errors: x.errors, lineScore: x.lineScore.slice() })),
+        stats: [...this.stats].map(([k, v]) => [k, Object.assign({}, v)]),
+        pitchStats: [...this.pitchStats].map(([k, v]) => [k, Object.assign({}, v)]),
+        logLen: this.log.length, strategy: this.strategy,
+      };
+    }
+    restore(sn) {
+      Object.assign(this, { outs: sn.outs, balls: sn.balls, strikes: sn.strikes, bases: sn.bases.slice(), inning: sn.inning, half: sn.half, over: sn.over, winner: sn.winner, runsThisHalf: sn.runsThisHalf, strategy: sn.strategy });
+      sn.side.forEach((x, i) => Object.assign(this.side[i], { bat: x.bat, runs: x.runs, hits: x.hits, errors: x.errors, lineScore: x.lineScore.slice() }));
+      this.stats = new Map(sn.stats.map(([k, v]) => [k, Object.assign({}, v)]));
+      this.pitchStats = new Map(sn.pitchStats.map(([k, v]) => [k, Object.assign({}, v)]));
+      this.log.length = sn.logLen;
+    }
+
     applyBatted(res) {
-      const B = res.batted, b = this.batter, ps = this.ps(this.pitcher), sb = this.st(b);
+      const B = res.batted;
+      res.before = this.snapshot();
+      res.requestable = (B.calls || []).filter(c => Math.abs(c.margin) < 0.2);
+      this.applyPlay(B);
+    }
+
+    applyPlay(B) {
+      const b = this.batter, ps = this.ps(this.pitcher), sb = this.st(b), off = this.off;
       sb.pa++; ps.bf++;
-      const [r1, r2, r3] = this.bases;
-      const spd = r => (r ? r.speed : 50);
-      if (B.sac) {
-        this.outs++; ps.outs++;
-        if (this.outs < 3) { if (r3) this.score(r3, b); this.bases = [null, r1, r2]; }
-      } else if (B.lead) {
-        sb.ab++; this.outs++; ps.outs++;
-        this.bases = [b, r1 && r2 ? r1 : null, r3];
-        if (r2 && !r1) this.bases[1] = r2;
-      } else if (B.bases === 4) {
-        sb.ab++; sb.h++; sb.hr++; ps.h++; ps.hr++; this.off.hits++;
-        for (const r of [r3, r2, r1]) if (r) this.score(r, b);
-        this.score(b, b);
-        this.bases = [null, null, null];
-      } else if (!B.out) {
-        sb.ab++;
-        if (!B.error) { sb.h++; ps.h++; this.off.hits++; if (B.bases === 2) sb.d2++; if (B.bases === 3) sb.d3++; }
-        else this.def.errors++;
-        const nb = [null, null, null];
-        if (B.bases === 3) { for (const r of [r3, r2, r1]) if (r) this.score(r, b, B.error); nb[2] = b; }
-        else if (B.bases === 2) {
-          for (const r of [r3, r2]) if (r) this.score(r, b, B.error);
-          if (r1) { if (R.rand() < 0.35 + (spd(r1) - 50) * 0.01) this.score(r1, b, B.error); else nb[2] = r1; }
-          nb[1] = b;
-        } else {
-          if (r3) this.score(r3, b, B.error);
-          if (r2) { if (B.kind !== "ゴロ" && R.rand() < 0.55 + (spd(r2) - 50) * 0.012 || (B.kind === "ゴロ" && R.rand() < 0.35)) this.score(r2, b, B.error); else nb[2] = r2; }
-          if (r1) { if (!nb[2] && B.kind !== "ゴロ" && R.rand() < 0.2 + (spd(r1) - 50) * 0.01) nb[2] = r1; else nb[1] = r1; }
-          nb[0] = b;
-        }
-        this.bases = nb;
-      } else {
-        // アウト
-        sb.ab++;
-        if (B.kind === "ゴロ") {
-          if (r1 && this.outs < 2 && R.rand() < clamp(0.5 - (b.speed - 50) * 0.008, 0.15, 0.7)) {
-            this.outs += 2; ps.outs += 2;
-            this.emit(`併殺打`, "result");
-            if (this.outs < 3) { if (r3) this.score(r3, b, true); this.bases = [null, null, r2 ? r2 : null]; if (r2) this.bases = [null, null, r2]; }
-          } else {
-            this.outs++; ps.outs++;
-            if (this.outs < 3) {
-              const nb = [null, null, null];
-              if (r3) { if ((r1 && r2) || R.rand() < 0.5) this.score(r3, b); else nb[2] = r3; }
-              if (r2) { if (r1 || R.rand() < 0.6) nb[2] = nb[2] || r2; else nb[1] = r2; }
-              if (r1) nb[1] = r1;
-              this.bases = nb;
-            }
-          }
-        } else {
-          this.outs++; ps.outs++;
-          if (this.outs < 3 && B.kind === "フライ" && B.dist > 60) {
-            if (r3 && R.rand() < clamp(0.55 + (B.dist - 70) * 0.012 + (spd(r3) - 50) * 0.008, 0.2, 0.97)) {
-              this.score(r3, b); this.bases[2] = null; this.emit("犠牲フライ", "result");
-            }
-            if (r2 && !this.bases[2] && B.dist > 80 && R.rand() < 0.5) { this.bases[2] = r2; this.bases[1] = null; }
-          }
-        }
+      const byKey = k => k === "B" ? b : this.bases[k - 1];
+      const noAB = B.sf || B.sac;
+      if (!noAB) sb.ab++;
+      if (B.sf) this.emit("犠牲フライ", "result");
+      if (B.dp && B.type === "ground") this.emit("併殺打", "result");
+      if (B.infieldFly) this.emit("インフィールドフライ（打者アウト）", "result");
+      // 得点（サヨナラは勝ち越した時点で終わり）
+      const walkoffInning = this.half === 1 && this.inning >= 9;
+      let winner = null;
+      const scored = [];
+      for (const k of B.scored) {
+        if (B.type !== "hr" && winner) break;
+        const r = byKey(k);
+        scored.push(k);
+        const rbi = !(B.dp && B.type === "ground") && !(B.error && !B.hitBases && k !== "B" && B.outsMade.length === 0);
+        this.score(r, b, !rbi);
+        if (walkoffInning && !winner && this.side[1].runs > this.side[0].runs) winner = k;
       }
+      // 安打
+      let hb = B.hitBases || 0;
+      if (B.error && !B.hitBases) { this.def.errors++; }
+      else if (B.error) this.def.errors++;
+      if (winner && B.type !== "hr" && hb > 0) {
+        const wb = winner === "B" ? 0 : winner;
+        hb = Math.max(1, Math.min(hb, 4 - wb));
+      }
+      if (hb > 0 && !B.sac) {
+        sb.h++; ps.h++; off.hits++;
+        if (hb === 2) sb.d2++; if (hb === 3) sb.d3++;
+        if (hb === 4) { sb.hr++; ps.hr++; }
+      }
+      // アウト
+      const nOut = B.outsMade.length;
+      this.outs += nOut; ps.outs += nOut;
+      // 塁
+      if (winner && B.type !== "hr") {
+        // 試合終了：走者の位置はそのまま
+      } else if (this.outs < 3) this.bases = B.final.slice();
       if (this.outs >= 3) { this.endHalf(); return; }
       if (this.checkWalkoff()) return;
       this.afterPA();
+    }
+
+    // リクエスト：判定 callIdx を見直す。覆れば結果をやり直す
+    review(res, callIdx) {
+      const c = res.batted.calls[callIdx];
+      if (!c) return null;
+      const overturn = c.out !== c.truth;
+      if (!overturn) return { overturned: false, call: c };
+      const ov = {};
+      for (let i = 0; i < callIdx; i++) ov[i] = res.batted.calls[i].out;
+      ov[callIdx] = c.truth;
+      this.restore(res.before);
+      const inp = res.batted.input;
+      const P = root.PlaySim || require("./play.js");
+      const nb = P.simulate(Object.assign({}, inp, { overrides: ov }));
+      nb.input = inp;
+      this.emit(`リクエスト：判定が覆り${c.truth ? "アウト" : "セーフ"}（${nb.text}）`, "result");
+      res.batted = nb;
+      this.applyPlay(nb);
+      return { overturned: true, call: c, play: nb };
     }
 
     checkWalkoff() {
@@ -643,7 +703,7 @@
     }
   }
 
-  const api = { Game, autoLineup, autoStarter, PITCH_TYPES, GRID, ZONE_R, BALL_R, POS_NAME, FIELD_POS, R, courseName };
+  const api = { K, Game, autoLineup, autoStarter, PITCH_TYPES, GRID, ZONE_R, BALL_R, POS_NAME, FIELD_POS, R, courseName };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Engine = api;
 })(typeof window !== "undefined" ? window : globalThis);

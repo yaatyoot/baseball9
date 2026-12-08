@@ -5,7 +5,7 @@
   const ZW = 0.25, ZH = 0.3, ZY = 0.78;  // ゾーン座標→世界座標（半幅・半高・中心高さ）
   const MOUND = 18.44, B45 = 19.4;
   const BASES = [[0, 0], [B45, B45], [0, 2 * B45], [-B45, B45], [0, 0]]; // 本塁,一,二,三,本塁
-  const FIELD_HOME = { P: [0, MOUND + 0.4], C: [0, -1.1], "1B": [19, 24], "2B": [9, 34], SS: [-10, 33], "3B": [-18, 24], LF: [-30, 76], CF: [0, 90], RF: [30, 76] };
+  const FIELD_HOME = (root.PlaySim && root.PlaySim.POS) || { P: [0, 18.6], C: [0, -1.0], "1B": [20.5, 24.5], "2B": [10, 35.5], SS: [-10.5, 35.5], "3B": [-19, 23.5], LF: [-33, 80], CF: [0, 94], RF: [33, 80] };
   const zoneToWorld = (x, y) => ({ x: x * ZW, y: ZY + y * ZH });
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -304,43 +304,8 @@
       ps.blendMode = B.ParticleSystem.BLENDMODE_ADD; ps.targetStopDuration = 0.08; ps.disposeOnStop = true; ps.start();
     }
 
-    // ---- 打球の物理（空気抵抗つき）。エンジンの飛距離に合うよう打球速度を調整 ----
+    // ---- 打球のプレー：PlaySim が計算した動きをそのまま再生する ----
     let flying = false;
-    function flightPath(Bt) {
-      const ang = Bt.dir * Math.PI / 4 * 0.95;
-      const la = Math.max(Bt.la, Bt.kind === "ゴロ" ? -6 : 6) * Math.PI / 180;
-      const dir = V(Math.sin(ang), 0, Math.cos(ang));
-      const p0 = V(batterLeft ? 0.25 : -0.25, 0.85, 0.35);
-      const k = 0.0042, g = 9.8, dt = 1 / 120;
-      const sim = (speed, rec) => {
-        let p = p0.clone(), v = dir.scale(Math.cos(la) * speed); v.y = Math.sin(la) * speed;
-        const pts = [p.clone()]; let t = 0, land = null, bounces = 0;
-        while (t < 9) {
-          const sp = v.length();
-          v = v.add(V(-k * sp * v.x, -g - k * sp * v.y, -k * sp * v.z).scale(dt));
-          p = p.add(v.scale(dt)); t += dt;
-          if (p.y <= 0.04) {
-            if (!land) land = { p: p.clone(), t };
-            if (!rec) break;
-            if (Bt.bases === 4) break;
-            p.y = 0.04; v.y = Math.abs(v.y) * 0.35; v.x *= 0.8; v.z *= 0.8; bounces++;
-            if (v.length() < 1.5 || bounces > 12) break;
-          }
-          if (rec) pts.push(p.clone());
-        }
-        return { land, pts, t };
-      };
-      const want = Math.max(4, Bt.dist);
-      let lo = 3, hi = 90;
-      for (let i = 0; i < 22; i++) {
-        const mid = (lo + hi) / 2; const r = sim(mid, false);
-        const d = r.land ? Math.hypot(r.land.p.x, r.land.p.z) : 999;
-        if (d < want) lo = mid; else hi = mid;
-      }
-      const r = sim((lo + hi) / 2, true);
-      return { pts: r.pts, dt, land: r.land, ang };
-    }
-
     function personTo(p, x, z, dur) {
       const sx = p.root.position.x, sz = p.root.position.z;
       p.root.rotation.y = Math.atan2(x - sx, z - sz);
@@ -361,108 +326,110 @@
       p.hips.position.y = 0.95; p.spine.rotation.set(0, 0, 0);
     }
 
-    // 送球：放物線と、軌道が分かる点線
     const throwLines = [];
-    function throwBall(from, to, speed) {
-      const d = Math.hypot(to.x - from.x, to.z - from.z);
-      const dur = Math.max(250, d / (speed || 30) * 1000);
-      const h = Math.min(6, d * 0.06);
-      const pts = [];
-      for (let i = 0; i <= 24; i++) { const t = i / 24; pts.push(V(lerp(from.x, to.x, t), 1.6 + 4 * h * t * (1 - t), lerp(from.z, to.z, t))); }
+    function drawThrowLine(from, to) {
+      const pts = [], d = Math.hypot(to[0] - from[0], to[1] - from[1]), h = Math.min(5, d * 0.05);
+      for (let i = 0; i <= 24; i++) { const t = i / 24; pts.push(V(lerp(from[0], to[0], t), 1.6 + 4 * h * t * (1 - t) - 0.4 * t, lerp(from[1], to[1], t))); }
       const line = B.MeshBuilder.CreateDashedLines("tl", { points: pts, dashNb: 40, dashSize: 3, gapSize: 2 }, scene);
       line.color = new B.Color3(1, 0.85, 0.2);
       throwLines.push(line);
-      ball.isVisible = true; startTrail(18, 0.05);
-      return anim(dur, k => { const i = k * 24; const a = Math.floor(i), b = Math.min(24, a + 1); ball.position = B.Vector3.Lerp(pts[a], pts[b], i - a); });
     }
     function clearThrowLines() { while (throwLines.length) throwLines.pop().dispose(); }
-
-    // 走者
-    function makeRunner(name, base) {
-      const p = makePerson(offUni, offCap);
-      const [x, z] = BASES[base];
-      p.root.position.set(x + (base ? 0.6 : 0), 0, z); p.name = name;
-      runners.push(p);
-      return p;
-    }
     function clearRunners() { for (const r of runners) r.root.dispose(); runners = []; }
-    async function runBases(p, from, to, speed, delay) {
-      if (delay) await wait(delay);
-      const v = 6.4 + (speed || 50) * 0.022;
-      for (let b = from; b < to; b++) {
-        const [x0, z0] = BASES[b], [x1, z1] = BASES[b + 1];
-        p.root.position.x = x0; p.root.position.z = z0;
-        await personTo(p, x1, z1, Math.hypot(x1 - x0, z1 - z0) / v * 1000);
+
+    // 記録 keys=[[t,x,z],...] の時刻 t の位置
+    function at2(keys, t) {
+      if (t <= keys[0][0]) return [keys[0][1], keys[0][2]];
+      for (let i = 1; i < keys.length; i++) {
+        if (t <= keys[i][0]) {
+          const a = keys[i - 1], b = keys[i], k = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 1;
+          return [lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+        }
       }
-      standStill(p);
+      const l = keys[keys.length - 1]; return [l[1], l[2]];
+    }
+    function at3(keys, t) {
+      if (t <= keys[0][0]) return keys[0].slice(1);
+      for (let i = 1; i < keys.length; i++) {
+        if (t <= keys[i][0]) {
+          const a = keys[i - 1], b = keys[i], k = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 1;
+          return [lerp(a[1], b[1], k), lerp(a[2], b[2], k), lerp(a[3], b[3], k)];
+        }
+      }
+      return keys[keys.length - 1].slice(1);
+    }
+    // 走る・止まる姿勢
+    function pose(p, dx, dz, dt, faceTo) {
+      const sp = Math.hypot(dx, dz) / Math.max(dt, 1e-3);
+      if (sp > 0.8) {
+        p.root.rotation.y = Math.atan2(dx, dz);
+        p.phase = (p.phase || 0) + Math.hypot(dx, dz) * 1.9;
+        const ph = Math.sin(p.phase), amp = Math.min(1, sp / 7);
+        p.legs[0].thigh.rotation.x = ph * 0.9 * amp; p.legs[1].thigh.rotation.x = -ph * 0.9 * amp;
+        p.legs[0].knee.rotation.x = 0.5 + ph * 0.5 * amp; p.legs[1].knee.rotation.x = 0.5 - ph * 0.5 * amp;
+        p.arms[0].sh.rotation.x = -ph * 0.8 * amp; p.arms[1].sh.rotation.x = ph * 0.8 * amp;
+        p.arms[0].el.rotation.x = -0.9; p.arms[1].el.rotation.x = -0.9;
+        p.spine.rotation.x = 0.18 * amp;
+        p.hips.position.y = 0.95 + Math.abs(ph) * 0.05 * amp;
+      } else {
+        standStill(p);
+        if (p.key && p.key !== "P") crouch(p, 0.25);
+        if (faceTo) p.root.rotation.y = Math.atan2(faceTo[0] - p.root.position.x, faceTo[1] - p.root.position.z);
+      }
     }
 
-    // 打球の演出全体。ctx: { batterName, batterSpeed, batterTo, runners:[{name,from,to,speed}], dp, sacFly }
-    async function playBall(Bt, ctx) {
-      flying = true; clearThrowLines(); clearRunners();
-      const hr = Bt.bases === 4;
-      const fp = flightPath(Bt);
+    let callMarks = [];
+    async function playPlay(pl, opt) {
+      opt = opt || {};
+      const A = pl.anim;
+      flying = true; clearThrowLines(); clearRunners(); callMarks = [];
+      const hr = A.hr;
       batter.root.setEnabled(false);
       if (fielders.C) fielders.C.root.setEnabled(true);
-      const batRunner = makeRunner(ctx.batterName, 0); batRunner.root.position.set(batterLeft ? 0.8 : -0.8, 0, 0);
-      const runnerObjs = (ctx.runners || []).map(r => ({ ...r, p: makeRunner(r.name, r.from) }));
+      const rs = A.runners.map(r => { const p = makePerson(offUni, offCap); p.name = r.name; const q = at2(r.keys, 0); p.root.position.set(q[0], 0, q[1]); runners.push(p); return { ...r, p, last: q }; });
+      const fl = Object.entries(fielders).map(([k, f]) => { const q = at2(A.fielders[k], 0); f.root.position.set(q[0], k === "P" ? 0.24 : 0, q[1]); return { k, f, keys: A.fielders[k], last: q }; });
+      const drawn = new Set();
+      ball.isVisible = true; ballShadow.isVisible = true; startTrail(hr ? 60 : 36, 0.07);
+      timeScale = opt.slow ? 0.45 : hr ? 0.6 : 1;
       const followCam = (x, z, hgt) => setCam("top", V(x * 0.7, hgt, z * 0.7 - 20), V(x * 0.85, 0, z * 0.85 + 4), 0.9);
       followCam(0, 20, 40);
-      timeScale = hr ? 0.55 : 1;
-      const land = fp.land ? fp.land.p : fp.pts[fp.pts.length - 1];
-      // 捕りに行く野手：エンジンが決めた野手、いなければ一番近い野手
-      let near = Bt.fielder && fielders[Bt.fielder] ? fielders[Bt.fielder] : null;
-      if (!near || (Bt.kind !== "ゴロ" && Bt.dist > 50 && !["LF", "CF", "RF"].includes(Bt.fielder))) {
-        let nd = 1e9;
-        for (const f of Object.values(fielders)) { if (f.key === "C") continue; const d = Math.hypot(f.home.x - land.x, f.home.z - land.z); if (d < nd) { nd = d; near = f; } }
-      }
-      // ゴロのアウトは打球の線上で捕る。ヒットは転がった先で拾う。フライは落下点で捕る
-      let catchIdx = fp.pts.length - 1;
-      if (Bt.out && Bt.kind === "ゴロ" && near) {
-        let best = 1e9;
-        fp.pts.forEach((q, i) => { const d = Math.hypot(q.x - near.home.x, q.z - near.home.z) - i * fp.dt * 4; if (d < best && q.y < 1.2) { best = d; catchIdx = i; } });
-      } else if (Bt.out) {
-        catchIdx = Math.max(1, Math.round((fp.land ? fp.land.t : fp.pts.length * fp.dt) / fp.dt) - 2);
-      }
-      catchIdx = clamp(catchIdx, 1, fp.pts.length - 1);
-      const catchPt = { x: fp.pts[catchIdx].x, z: fp.pts[catchIdx].z };
-      const flightMs = catchIdx * fp.dt * 1000;
-      // 走塁
-      const runP = [];
-      const bTo = hr ? 4 : Bt.out ? 1 : (ctx.batterTo || Bt.bases || 1);
-      runP.push(runBases(batRunner, 0, bTo, ctx.batterSpeed, 120));
-      for (const r of runnerObjs) if (r.to > r.from) runP.push(runBases(r.p, r.from, Math.min(4, r.to), r.speed, Bt.kind !== "ゴロ" && Bt.out ? flightMs : 0));
-      if (near && !hr) personTo(near, catchPt.x, catchPt.z, Math.max(400, flightMs * 0.95)).then(() => standStill(near));
-      // ボールの飛行
-      ball.isVisible = true; ballShadow.isVisible = true; startTrail(hr ? 60 : 36, 0.07);
-      const hgtCam = 24 + Math.min(55, Bt.dist * 0.32);
-      await anim(Math.max(300, flightMs), k => {
-        const q = fp.pts[Math.min(catchIdx, Math.floor(k * catchIdx))];
-        ball.position.copyFrom(q); ballShadow.position.set(q.x, 0.03, q.z);
-        ball.rotation.x += 0.5;
-        if (!hr || k < 0.7) followCam(q.x, q.z, hgtCam);
+      let tPrev = 0, fw = false, maxD = 0;
+      await anim(A.dur * 1000, k => {
+        const t = k * A.dur, dt = t - tPrev; tPrev = t;
+        const bq = at3(A.ball, t);
+        ball.position.set(bq[0], Math.max(0.04, bq[1]), bq[2]); ball.rotation.x += 0.4;
+        ballShadow.position.set(bq[0], 0.03, bq[2]);
+        const bd = Math.hypot(bq[0], bq[2]); maxD = Math.max(maxD, bd);
+        for (const o of fl) {
+          const q = at2(o.keys, t);
+          o.f.root.position.x = q[0]; o.f.root.position.z = q[1];
+          pose(o.f, q[0] - o.last[0], q[1] - o.last[1], dt, [bq[0], bq[2]]);
+          o.last = q;
+        }
+        for (const r of rs) {
+          const q = at2(r.keys, t);
+          r.p.root.position.x = q[0]; r.p.root.position.z = q[1];
+          pose(r.p, q[0] - r.last[0], q[1] - r.last[1], dt, null);
+          r.last = q;
+          const gone = (r.outT != null && t > r.outT + 1.2) || (r.scoredT != null && t > r.scoredT + 0.8);
+          r.p.root.setEnabled(!gone);
+        }
+        A.throws.forEach((th, i) => { if (t >= th.t0 && !drawn.has(i)) { drawn.add(i); drawThrowLine(th.from, th.to); } });
+        callMarks = A.marks.filter(m => t >= m.t && t < m.t + 1.4);
+        if (hr && !fw && bd > 95) { fw = true; fireworks({ x: bq[0], z: bq[2] }); timeScale = 2.2; }
+        if (opt.focus && t > opt.focus.t - 1.6) {
+          // リプレイ：判定した塁のそばから見る
+          const fb = [[0, 0], [19.4, 19.4], [0, 38.8], [-19.4, 19.4], [0, 0]][opt.focus.base];
+          setCam("replay", V(fb[0] * 1.25 + (fb[0] >= 0 ? 6 : -6), 3.2, fb[1] - 7), V(fb[0], 0.6, fb[1]), 1.2);
+          if (t > opt.focus.t - 0.4 && t < opt.focus.t + 0.3) timeScale = 0.2; else timeScale = 0.45;
+        } else if (!hr || !fw) {
+          const hgt = 24 + Math.min(55, maxD * 0.32);
+          followCam(bq[0], bq[2], hgt);
+        }
       });
-      ballShadow.isVisible = false;
-      if (hr) {
-        stopTrail(); ball.isVisible = false;
-        fireworks(land);
-        timeScale = 2.4;
-        await Promise.all(runP);
-        timeScale = 1;
-        await wait(300);
-      } else {
-        const thrower = near ? { x: near.root.position.x, z: near.root.position.z } : catchPt;
-        const tgtBase = Bt.out ? (Bt.kind === "ゴロ" ? (ctx.dp ? 2 : 1) : (ctx.sacFly ? 4 : 2)) : Math.min(4, bTo + 1);
-        const tb = BASES[tgtBase === 4 ? 0 : tgtBase];
-        await wait(120);
-        await throwBall(thrower, { x: tb[0], z: tb[1] }, Bt.kind === "ゴロ" ? 32 : 36);
-        if (ctx.dp) await throwBall({ x: tb[0], z: tb[1] }, { x: BASES[1][0], z: BASES[1][1] }, 34);
-        followCam(tb[0], tb[1], 34);
-        await Promise.race([Promise.all(runP), wait(2600)]);
-        await wait(350);
-      }
       // 後片付け
-      timeScale = 1; stopTrail(); ball.isVisible = false; clearThrowLines(); clearRunners();
+      callMarks = [];
+      timeScale = 1; stopTrail(); ball.isVisible = false; ballShadow.isVisible = false; clearThrowLines(); clearRunners();
       resetFielders();
       batter.root.setEnabled(true);
       flying = false;
@@ -500,14 +467,16 @@
       if (camMode === "bat") return [];
       const out = [];
       for (const f of Object.values(fielders)) if (f.name) { const p = project(f.root.position.x, 2.1, f.root.position.z); if (!p.behind) out.push({ text: f.name, x: p.x, y: p.y, side: "def" }); }
-      for (const r of runners) if (r.name) { const p = project(r.root.position.x, 2.1, r.root.position.z); if (!p.behind) out.push({ text: r.name, x: p.x, y: p.y, side: "off" }); }
-      return out;
+      for (const r of runners) if (r.name && r.root.isEnabled()) { const p = project(r.root.position.x, 2.1, r.root.position.z); if (!p.behind) out.push({ text: r.name, x: p.x, y: p.y, side: "off" }); }
+      for (const m of callMarks) { const p = project(m.x, 3.2, m.z); if (!p.behind) out.push({ text: m.out ? "アウト" : "セーフ", x: p.x, y: p.y - 14, side: m.out ? "out" : "safe", big: true }); }
+      const W = canvas.clientWidth, H = canvas.clientHeight;
+      return out.filter(l => l.x > 0 && l.x < W && l.y > 12 && l.y < H - 8);
     }
     function setFielderNames(map) { for (const k in fielders) fielders[k].name = map[k] || ""; }
 
     battingCam(true);
     return {
-      kind: "3d", setTeams, setBatterSide, throwPitch, swing, contactFx, playBall, zoneRect, nameLabels, setFielderNames,
+      kind: "3d", setTeams, setBatterSide, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames,
       updateScoreboard: info => stadium.drawScoreboard(info),
       resize: onResize, isFlying: () => flying,
       setVisible(v) { canvas.style.visibility = v ? "visible" : "hidden"; if (v) engine.resize(); },
