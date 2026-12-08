@@ -198,7 +198,9 @@
 
     // ---- 体：Quaternius の BaseCharacter（2頭身）を部位ごとに組む ----
     const BODY = root.PLAYER_BODY;
-    const vcMat = (() => { const m = new B.StandardMaterial("vcM", scene); m.diffuseColor = new B.Color3(1, 1, 1); m.specularColor = new B.Color3(0.1, 0.1, 0.1); m.specularPower = 20; return m; })();
+    const vcMat = (() => { const m = new B.StandardMaterial("vcM", scene); m.diffuseColor = new B.Color3(1, 1, 1); m.specularColor = new B.Color3(0, 0, 0);
+      // 塗り絵らしく：自発光で暗部を持ち上げ、陰影の幅を小さくする（頂点色が掛かる）
+      m.emissiveColor = new B.Color3(0.34, 0.34, 0.34); m.diffuseColor = new B.Color3(0.78, 0.78, 0.78); return m; })();
     const hexRGB = h => { const c = B.Color3.FromHexString(h); return [c.r, c.g, c.b]; };
     // 部位のメッシュ：頂点ごとの色を colorAt(絶対位置y, 相対位置) で決める
     function piece(name, parent, colorAt, girth, sy) {
@@ -451,7 +453,7 @@
     }
     // ---- 骨入りの体（Quaternius Male_LongSleeve の FBX から）：関節で表面が伸び縮みするので継ぎ目が出ない ----
     const BODY3 = root.PLAYER_BODY3;
-    const ARMNODE = /^(sh|el|hand|mid|fing|thA|thB)[LR]$/;
+    const ARMNODE = /^(sh|el|hand|mid|fing|thA|thB)[LR]$/, HANDNODE = /^(hand|mid|fing|thA|thB)[LR]$/;
     let skelN = 0;
     const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
     function make3(opts) {
@@ -462,7 +464,8 @@
       const root = new B.TransformNode("person", scene);
       root.scaling.setAll(s);
       const add = m => { addShadow && addShadow(m); return m; };
-      const C = { body: hexRGB(u.body), pants: hexRGB(u.pants), under: hexRGB(u.under), sock: hexRGB(u.sock), shoe: [0.07, 0.07, 0.07], skin: hexRGB(SKIN), belt: hexRGB(u.belt), hair: hexRGB(f.hair === 2 ? "#3a2c22" : HAIR_COL[f.hair]), eye: [0.05, 0.04, 0.04], beard: [0.13, 0.1, 0.08] };
+      const C = { body: hexRGB(u.body), pants: hexRGB(u.pants), under: hexRGB(u.under), sock: hexRGB(u.sock), shoe: [0.93, 0.93, 0.91], skin: hexRGB(SKIN), belt: hexRGB(u.belt), hair: hexRGB(f.hair === 2 ? "#3a2c22" : HAIR_COL[f.hair]), eye: [0.05, 0.04, 0.04], beard: [0.13, 0.1, 0.08], bglove: [0.08, 0.08, 0.09] };
+      const batter = !!opts.batter;   // 打者・走者：ヘルメットと打撃用手袋
       const gw = 1 + 0.16 * g, gl = 1 + 0.12 * g;
       const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
       // 体格：胴は gw、脚は gl、頭はそのまま（なめらかにつなぐ）
@@ -499,8 +502,9 @@
       const colorOf = (m, y, x, z, nn) => {
         if (m === "Eyes") return y < 0.4 ? C.shoe : C.eye;
         if (m === "Hair") return C.hair;
-        if (m === "Pants") return y > 0.93 ? C.belt : y < 0.24 ? C.sock : C.pants;
+        if (m === "Pants") return y > 0.93 ? C.belt : y < 0.4 ? C.sock : C.pants;   // 膝下は濃い色のストッキング
         if (m === "Shirt") return ARMNODE.test(nn) && y < 1.16 ? C.under : C.body;
+        if (batter && HANDNODE.test(nn)) return C.bglove;
         return (y > 1.5 && beardCol(y, x, z)) || C.skin;
       };
       const nt = T.length / 3;
@@ -523,11 +527,33 @@
       const body = new B.Mesh("body", scene);
       const vd = new B.VertexData(); vd.positions = pos; vd.indices = idx; vd.colors = col;
       vd.matricesIndices = mi; vd.matricesWeights = mw;
-      const nrm = []; B.VertexData.ComputeNormals(pos, idx, nrm); vd.normals = nrm;
+      // なめらかな陰影：元の頂点（共有点）ごとに法線を平均する
+      const nrm = new Float32Array(nt * 9), acc = new Float32Array(V.length);
+      for (let t = 0; t < nt; t++) {
+        const o = t * 9;
+        const ax = pos[o + 3] - pos[o], ay = pos[o + 4] - pos[o + 1], az = pos[o + 5] - pos[o + 2];
+        const bx = pos[o + 6] - pos[o], by = pos[o + 7] - pos[o + 1], bz = pos[o + 8] - pos[o + 2];
+        const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        for (let k = 0; k < 3; k++) { const v = T[t * 3 + k]; acc[v * 3] += nx; acc[v * 3 + 1] += ny; acc[v * 3 + 2] += nz; }
+      }
+      const flat = []; B.VertexData.ComputeNormals(pos, idx, flat);
+      for (let o = 0; o < nt * 3; o++) {
+        const v = T[o]; let x = acc[v * 3], y = acc[v * 3 + 1], z = acc[v * 3 + 2]; const l = Math.hypot(x, y, z) || 1;
+        x /= l; y /= l; z /= l;
+        // 向きを面の法線にそろえる（左右反転した座標でも裏返らないように）
+        if (x * flat[o * 3] + y * flat[o * 3 + 1] + z * flat[o * 3 + 2] < 0) { x = -x; y = -y; z = -z; }
+        nrm[o * 3] = x; nrm[o * 3 + 1] = y; nrm[o * 3 + 2] = z;
+      }
+      vd.normals = nrm;
       vd.applyToMesh(body);
       body.parent = root; body.material = vcMat; body.skeleton = skel; body.numBoneInfluencers = 4;
       body.alwaysSelectAsActiveMesh = true;
       add(body);
+      // 細い輪郭線
+      body.renderOutline = true; body.outlineColor = OUTLINE; body.outlineWidth = 0.006;
+      // 足元の丸いぼかし影
+      const blob = B.MeshBuilder.CreateGround("blob", { width: 0.9, height: 0.9 }, scene);
+      blob.parent = root; blob.position.y = 0.012; blob.material = blobMat(); blob.isPickable = false;
       // 小物は骨（ノード）に付ける。位置はモデル座標で指定してノードからの相対に直す
       const at = (m, nn, x, y, z) => { const q = girth(x, y, z), b = MP[nn]; m.parent = N[nn]; m.position.set(q[0] - b[0], q[1] - b[1], q[2] - b[2]); return m; };
       const head = N.head, spine = N.spine, chest = N.chest;
@@ -539,9 +565,20 @@
         br.material = mat("#2a1c12");
       }
       const capM = mat(u.cap);
-      if (!opts.catcherGear) {
+      if (batter) {
+        // つやのあるヘルメット（投手側の耳にフラップ）
+        const hm = helmetMat(u.cap);
+        const helm = add(B.MeshBuilder.CreateSphere("helm", { diameterX: 0.27, diameterY: 0.27, diameterZ: 0.3, segments: 14, slice: 0.56 }, scene));
+        at(helm, "head", 0, CAP.y + 0.012, CAP.z - 0.012); helm.rotation.x = -0.28; helm.material = hm;   // 前は眉の上、後ろは首まで
+        helm.renderOutline = true; helm.outlineColor = OUTLINE; helm.outlineWidth = 0.005;
+        const bill = add(B.MeshBuilder.CreateCylinder("hbill", { diameter: 0.17, height: 0.01, tessellation: 14, arc: 0.5 }, scene));
+        at(bill, "head", 0, CAP.y + 0.012, CAP.z + 0.128); bill.rotation.y = Math.PI / 2 + Math.PI; bill.scaling.x = 0.55; bill.rotation.x = 0.1; bill.material = hm;
+        const fx = (opts.player && opts.player.bats === "左") ? -1 : 1;   // 右打者は左耳（-x 側が左）
+        const flap = add(B.MeshBuilder.CreateSphere("flap", { diameterX: 0.05, diameterY: 0.1, diameterZ: 0.1, segments: 8 }, scene));
+        at(flap, "head", -fx * 0.122, CAP.y - 0.055, CAP.z + 0.005); flap.material = hm;
+      } else if (!opts.catcherGear) {
         const cap = add(B.MeshBuilder.CreateSphere("cap", { diameterX: 0.24, diameterY: 0.24, diameterZ: 0.26, segments: 12, slice: 0.5 }, scene));
-        at(cap, "head", 0, CAP.y, CAP.z); cap.material = capM;
+        at(cap, "head", 0, CAP.y, CAP.z); cap.material = capM; cap.renderOutline = true; cap.outlineColor = OUTLINE; cap.outlineWidth = 0.005;
         const bm = add(B.MeshBuilder.CreateCylinder("brim", { diameter: 0.2, height: 0.012, tessellation: 14 }, scene));
         at(bm, "head", 0, CAP.y + 0.007, CAP.z + 0.12); bm.scaling.z = 0.75; bm.rotation.x = 0.12; bm.material = mat(u.capBill);
       } else {
@@ -565,6 +602,21 @@
           ring.material = mat(lc);
         });
         arms.push({ sh: N["sh" + sfx], el: N["el" + sfx], hand: N["hand" + sfx], fing: N["fing" + sfx], mid: N["mid" + sfx], thA: N["thA" + sfx], thB: N["thB" + sfx], sfx });
+      }
+      // パンツの脇のパイピング（太もも・すねの外側に沿う細い線）
+      const dark = c => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 < 0.35;
+      const pipeM = mat(dark(C.body) ? u.lines : u.under);
+      for (const sfx of ["L", "R"]) {
+        const side = sfx === "L" ? -1 : 1;
+        const outer = y => { let best = null; for (let v = 0; v < V.length / 3; v++) { const vy = V[v * 3 + 1], vx = V[v * 3] * side; if (/^(thigh|knee)/.test(BODY3.nodes[JI[v * 4]].n) && Math.abs(vy - y) < 0.035 && vx > 0.03 && vx < 0.25 && Math.abs(V[v * 3 + 2]) < 0.12 && (!best || vx > best[0] * side)) best = [V[v * 3], vy, V[v * 3 + 2]]; } return best; };
+        const seg = (nn, ys) => {
+          const pts = ys.map(outer).filter(Boolean).map(q => { const g2 = girth(q[0] + side * 0.012, q[1], q[2]); const b = MP[nn]; return new B.Vector3(g2[0] - b[0], g2[1] - b[1], g2[2] - b[2]); });
+          if (pts.length < 2) return;
+          const tb = B.MeshBuilder.CreateTube("pipe", { path: pts, radius: 0.007, tessellation: 5 }, scene);
+          tb.parent = N[nn]; tb.material = pipeM;
+        };
+        seg("thigh" + sfx, [0.9, 0.8, 0.7, 0.6, 0.52]);
+        seg("knee" + sfx, [0.5, 0.45, 0.41]);
       }
       // 手を握る（指を手のひら側へ曲げる）
       const fist = (arm, k) => {
@@ -603,6 +655,24 @@
       const hips = N.hips, hipY = hips.position.y;
       const legs = ["L", "R"].map(sfx => ({ thigh: N["thigh" + sfx], knee: N["knee" + sfx], foot: N["foot" + sfx] }));
       return { root, hips, spine, chest, head, legs, arms, fist: (i, k) => fist(arms[i], k), name: p ? p.name : "", pid: p ? p.id : null, build: { s, g }, hipY, hipX: Math.abs(legs[0].thigh.position.x), legK: hipY / 0.95 };
+    }
+    const OUTLINE = new B.Color3(0.06, 0.06, 0.07);
+    let _blobMat = null;
+    function blobMat() {
+      if (_blobMat) return _blobMat;
+      const t = new B.DynamicTexture("blobT", { width: 64, height: 64 }, scene, false);
+      const c = t.getContext(); const gr = c.createRadialGradient(32, 32, 2, 32, 32, 31);
+      gr.addColorStop(0, "rgba(0,0,0,0.55)"); gr.addColorStop(0.6, "rgba(0,0,0,0.3)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+      c.fillStyle = gr; c.fillRect(0, 0, 64, 64); t.update(); t.hasAlpha = true;
+      const m = new B.StandardMaterial("blobM", scene); m.diffuseTexture = t; m.useAlphaFromDiffuseTexture = true; m.disableLighting = true; m.emissiveColor = new B.Color3(0, 0, 0); m.zOffset = -2;
+      return (_blobMat = m);
+    }
+    const helmetMats = {};
+    function helmetMat(hex) {
+      if (helmetMats[hex]) return helmetMats[hex];
+      const m = new B.StandardMaterial("helmM" + hex, scene); m.diffuseColor = B.Color3.FromHexString(hex);
+      m.specularColor = new B.Color3(0.3, 0.3, 0.3); m.specularPower = 64;
+      return (helmetMats[hex] = m);
     }
     const BROW = { x: 0.036, y: 1.7, z: 0.148 }, CAP = { y: 1.7, z: 0.035 }, FIST = { mid: 0.5, fing: 1.5, th: 0.6 };
     const DECAL = { backY: 1.2, backZ: -0.115, frontY: 1.25, frontZ: 0.165 };

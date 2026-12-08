@@ -49,7 +49,7 @@
     };
 
     // ---- 人：players3d.js の選手モデル ----
-    const model = PlayerModel.create(scene, m => stadium.addShadowCaster(m));
+    const model = PlayerModel.create(scene, null);   // 選手は影を落とさず、足元の丸い影で表す
     function makePerson(team, home, player, o) { return model.make(Object.assign({ team, home, player }, o || {})); }
 
     // ---- バット（グリップエンド→細いグリップ→太い打球部） ----
@@ -147,7 +147,7 @@
       batterLeft = player && player.bats === "左";
       if (bat) bat.mesh.parent = null;
       disposePerson(batter);
-      batter = makePerson(offTeam, offHome, player);
+      batter = makePerson(offTeam, offHome, player, { batter: true });
       layoutBatter();
     }
     function resetFielders() {
@@ -505,7 +505,7 @@
       // 打者はバットを置いて走る：本塁の脇に転がしておく
       if (bat) { bat.mesh.position.set(batter.root.position.x * 0.7, 0.035, 0.45); bat.mesh.rotationQuaternion = Q.RotationYawPitchRoll(batterLeft ? -2.2 : 2.2, Math.PI / 2, 0); }
       if (fielders.C) fielders.C.root.setEnabled(true);
-      const rs = A.runners.map(r => { const p = makePerson(offTeam, offHome, r.player); p.name = r.name; const q = at2(r.keys, 0); p.root.position.set(q[0], 0, q[1]); runners.push(p); return { ...r, p, last: q }; });
+      const rs = A.runners.map(r => { const p = makePerson(offTeam, offHome, r.player, { batter: true }); p.name = r.name; const q = at2(r.keys, 0); p.root.position.set(q[0], 0, q[1]); runners.push(p); return { ...r, p, last: q }; });
       const fl = Object.entries(fielders).map(([k, f]) => { const q = at2(A.fielders[k], 0); f.root.position.set(q[0], k === "P" ? 0.24 : 0, q[1]); return { k, f, keys: A.fielders[k], last: q }; });
       const drawn = new Set();
       ball.isVisible = true; ballShadow.isVisible = true; startTrail(hr ? 60 : 36, 0.07);
