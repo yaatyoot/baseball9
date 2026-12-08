@@ -389,8 +389,8 @@
       const drawn = new Set();
       ball.isVisible = true; ballShadow.isVisible = true; startTrail(hr ? 60 : 36, 0.07);
       timeScale = opt.slow ? 0.45 : hr ? 0.6 : 1;
-      const followCam = (x, z, hgt) => setCam("top", V(x * 0.7, hgt, z * 0.7 - 20), V(x * 0.85, 0, z * 0.85 + 4), 0.9);
-      followCam(0, 20, 40);
+      const followCam = (x, z, hgt) => setCam("top", V(x * 0.55, hgt, z * 0.55 - 24), V(x * 0.7, 0, z * 0.7 + 10), 0.9);
+      followCam(0, 20, 44);
       let tPrev = 0, fw = false, maxD = 0;
       await anim(A.dur * 1000, k => {
         const t = k * A.dur, dt = t - tPrev; tPrev = t;
@@ -421,7 +421,7 @@
           setCam("replay", V(fb[0] * 1.25 + (fb[0] >= 0 ? 6 : -6), 3.2, fb[1] - 7), V(fb[0], 0.6, fb[1]), 1.2);
           if (t > opt.focus.t - 0.4 && t < opt.focus.t + 0.3) timeScale = 0.2; else timeScale = 0.45;
         } else if (!hr || !fw) {
-          const hgt = 24 + Math.min(55, maxD * 0.32);
+          const hgt = 36 + Math.min(50, maxD * 0.3);
           followCam(bq[0], bq[2], hgt);
         }
       });
