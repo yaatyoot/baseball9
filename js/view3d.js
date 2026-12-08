@@ -25,8 +25,9 @@
 
     // ---- カメラ ----
     const cam = new B.FreeCamera("cam", V(0, 2.4, -5.6), scene);
-    cam.minZ = 0.1; cam.maxZ = 2000; cam.fov = 0.78;
-    const BAT_CAM = { pos: V(0.35, 2.15, -5.4), target: V(0, 1.35, 16) };
+    cam.minZ = 0.05; cam.maxZ = 2000; cam.fov = 0.82;
+    // 打撃・投球のカメラ：捕手の目の位置（しゃがんだ高さ）から投手を見る
+    const BAT_CAM = { pos: V(0, 1.05, -1.35), target: V(0, 1.25, 18.4) };
     cam.position.copyFrom(BAT_CAM.pos); cam.setTarget(BAT_CAM.target);
     let camMode = "bat", shake = 0;
     const camGoal = { pos: BAT_CAM.pos.clone(), target: BAT_CAM.target.clone(), speed: 1 };
