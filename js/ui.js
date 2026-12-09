@@ -408,15 +408,19 @@
     });
     inp.mode = null;
     if (token !== runToken) return;
-    let swing;
+    let swing, contactAt = 0;
     if (G.strategy === "bunt") swing = null;
     else if (!sw) swing = { swing: false };
     else {
       swing = { swing: true, mode: "tap", timing: sw.t - arrive, type: sw.type, power: ui.power };
-      if (view) view.swing(sw.type);
+      // バットが球に届く瞬間：球が本塁に来る時刻に合わせる（早すぎ・遅すぎのときはタップから決まった速さで振る）
+      contactAt = clamp(arrive, sw.t + 40, sw.t + 260);
+      if (view) view.swing(sw.type, { contactAt });
     }
     const now = performance.now();
-    if (now < arrive) await sleep(arrive - now);
+    // 打球が飛び出すのは、球が本塁に来て、かつバットが届いてから
+    const goAt = Math.max(arrive, contactAt || 0);
+    if (now < goAt) await sleep(goAt - now);
     await resolveAndShow(pt, swing, sw ? sw.t - arrive : null);
   }
 

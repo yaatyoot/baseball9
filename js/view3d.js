@@ -458,7 +458,7 @@ void main(void) {
         anim(pt.flight, k => {
           ball.position.copyFrom(path.at(k * path.T));
           ball.rotation.x += spin; ball.rotation.z += pt.dx * 0.4;
-        }, false).then(() => setTimeout(() => { if (!flying) { ball.isVisible = false; stopTrail(); } }, 160));
+        }, false).then(() => setTimeout(() => { if (!flying) { ball.isVisible = false; stopTrail(); } }, 300));   // 遅めに振ったときもバットが届くまで球を本塁上に残す
       }, windup);
       return startAt + pt.flight;
     }
@@ -474,14 +474,15 @@ void main(void) {
       if (B.TrailMesh) { batTrail = new B.TrailMesh("batTrail", bat.tip, scene, 0.05, 22, true); batTrail.material = mat("#ffffff", { emissive: "#ffffff", alpha: 0.3 }); }
       batMode = "swing"; swinging = true; batterPrepToken++; batLoad = 1;   // トップの形から振り出す
       const lift = kind === "upper" ? -0.6 : kind === "down" ? 0.6 : 0;
-      // 時間の割り当て：タップから約70msでインパクト、約0.3秒で振り切り、少し止まってから構えに戻る（全体約1.5秒）
-      const D1 = 300, D2 = 1200;
-      const k0 = opt.atImpact ? 0.16 : 0;
+      // 時間の割り当て：インパクトの瞬間（opt.contactAt）にバットの芯が球に届くよう、振り出しの速さを合わせる
+      // （早く振り出したときはゆっくり、遅いときは素早く）。そのあと約0.25秒で振り切り、少し止まってから構えに戻る
       const BODY = swingBody();
+      const tC = clamp((opt.contactAt || performance.now() + 70) - performance.now(), 40, 260);
+      const D1 = tC + 230, D2 = 1200, kc = tC / D1;
       return anim(D1, k => {
-        const kk = k0 + (1 - k0) * k;
-        // 0..0.23 で r=0→0.5（速く）、そのあと 0.5→1（だんだん遅く）
-        const r = kk < 0.23 ? 0.5 * Math.pow(kk / 0.23, 1.4) : 0.5 + 0.5 * (1 - Math.pow(1 - (kk - 0.23) / 0.77, 2.2));
+        const t0 = opt.atImpact ? kc * 0.93 : 0, t = t0 + (1 - t0) * k;   // CPUはインパクト直前の形から
+        // インパクトまでは加速しながら（ヘッドが走る）、そのあとはだんだん遅く
+        const r = t < kc ? 0.5 * Math.pow(t / kc, 1.6) : 0.5 + 0.5 * (1 - Math.pow(1 - (t - kc) / (1 - kc), 2.2));
         batterPose(Poses.sample(BODY, r));
         setBatPose(r, lift);
       }, false).then(() => {
