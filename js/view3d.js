@@ -2,6 +2,11 @@
    座標：本塁=原点、+z=中堅方向、+x=一塁側、y=上。単位はメートル。 */
 (function (root) {
   "use strict";
+  // 球種ごとの変化量（右投手、捕手から見て。h：腕の側＋、v：ホップ＋／落ち－。単位m、重力の落ちは含まない）
+  const MOVE = {
+    "ストレート": { h: 0.18, v: 0.40 }, "シュート": { h: 0.35, v: 0.18 }, "シンカー": { h: 0.38, v: 0.06 }, "チェンジアップ": { h: 0.33, v: 0.12 },
+    "フォーク": { h: 0.10, v: 0.0 }, "カットボール": { h: -0.07, v: 0.2 }, "スライダー": { h: -0.16, v: 0.04 }, "カーブ": { h: -0.2, v: -0.3 },
+  };
   const BALL_S = 1.7;   // 球の大きさ（実物の1.7倍）
   const ZW = 0.25, ZH = 0.24, ZY = 0.56;  // ゾーン座標→世界座標（半幅・半高・中心高さ）。2〜3頭身の打者のひざ〜胸
   const MOUND = 18.44, B45 = 19.4;
@@ -409,13 +414,15 @@ void main(void) {
       const end = zoneToWorld(pt.x, pt.y);
       const E = V(end.x, end.y, 0.2);
       const T = pt.flight / 1000;
-      const brk = V(pt.dx * ZW * 2.2, pt.dy * ZH * 2.2 + (pt.type === "ストレート" ? 0.35 : 0), 0);
-      // 変化は打者の手元で大きく：まっすぐ（変化を差し引いた点へ向かう）に来て、後半に曲がる（u^2.6）。重力の弧は両端で0
-      const late = pt.type === "ストレート" ? 1 : 2.6;
-      return { R, T, at: t => {
-        const u = clamp(t / T, 0, 1.2), f = Math.pow(Math.max(0, u), late);
-        return R.add(E.subtract(R).scale(u)).add(brk.scale(f - u)).add(V(0, -4.9 * (t * t - t * T), 0));
-      } };
+      // 実際の投球の変化量（回転による変化。重力の落ちは別）：MLBの計測の平均くらい。h は腕の側へ、v は上へ（m）
+      const M = MOVE[pt.type] || MOVE["ストレート"];
+      const k = pt.type === "ストレート" ? 1 : 0.75 + (pt.brk || 3) * 0.08;   // 変化球は投手の変化量の能力で増減
+      const armDir = side;   // 腕の側＝リリースの側（右投手は捕手から見て左）
+      // 回転による加速度は一定（約0.42秒の飛行でこの変化になる大きさ）。重力と合わせて放物線＝実際と同じく手元ほど大きく曲がって見える
+      const aM = V(armDir * M.h * k, M.v * k, 0).scale(2 / (0.42 * 0.42));
+      const a = aM.add(V(0, -9.8, 0));
+      const v0 = E.subtract(R).subtract(a.scale(0.5 * T * T)).scale(1 / T);
+      return { R, T, at: t => R.add(v0.scale(t)).add(a.scale(0.5 * t * t)) };
     }
     function throwPitch(pt, throws, windup) {
       battingCam(false);
