@@ -410,9 +410,12 @@ void main(void) {
       const E = V(end.x, end.y, 0.2);
       const T = pt.flight / 1000;
       const brk = V(pt.dx * ZW * 2.2, pt.dy * ZH * 2.2 + (pt.type === "ストレート" ? 0.35 : 0), 0);
-      const a = V(2 * brk.x / (T * T), -9.8 + 2 * brk.y / (T * T), 0);
-      const v0 = E.subtract(R).subtract(a.scale(0.5 * T * T)).scale(1 / T);
-      return { R, T, at: t => R.add(v0.scale(t)).add(a.scale(0.5 * t * t)) };
+      // 変化は打者の手元で大きく：まっすぐ（変化を差し引いた点へ向かう）に来て、後半に曲がる（u^2.6）。重力の弧は両端で0
+      const late = pt.type === "ストレート" ? 1 : 2.6;
+      return { R, T, at: t => {
+        const u = clamp(t / T, 0, 1.2), f = Math.pow(Math.max(0, u), late);
+        return R.add(E.subtract(R).scale(u)).add(brk.scale(f - u)).add(V(0, -4.9 * (t * t - t * T), 0));
+      } };
     }
     function throwPitch(pt, throws, windup) {
       battingCam(false);
@@ -453,12 +456,15 @@ void main(void) {
           if (H.z > MOUND - 2.5 && H.y > 1.2) path2 = pitchPath(pt, throws, H);
         }
         const path = path2;
-        ball.isVisible = true; ball.position.copyFrom(path.R); startTrail(26, 0.05);
+        // 球を見やすく：少し大きく黒い縁取り、軌跡を長く。変化球の軌跡は黄色
+        ball.isVisible = true; ball.position.copyFrom(path.R); ball.scaling.setAll(1.3); ball.renderOutline = true; ball.outlineColor = new B.Color3(0.05, 0.05, 0.05); ball.outlineWidth = 0.01;
+        trailM.emissiveColor = pt.type === "ストレート" ? new B.Color3(1, 1, 1) : new B.Color3(1, 0.85, 0.35); trailM.alpha = 0.7;
+        startTrail(60, 0.075);
         const spin = pt.type === "ストレート" ? 0.9 : pt.type === "カーブ" ? -0.7 : 0.6;
         anim(pt.flight, k => {
           ball.position.copyFrom(path.at(k * path.T));
           ball.rotation.x += spin; ball.rotation.z += pt.dx * 0.4;
-        }, false).then(() => setTimeout(() => { if (!flying) { ball.isVisible = false; stopTrail(); } }, 300));   // 遅めに振ったときもバットが届くまで球を本塁上に残す
+        }, false).then(() => setTimeout(() => { if (!flying) { ball.isVisible = false; stopTrail(); ball.scaling.setAll(1); ball.renderOutline = false; } trailM.emissiveColor = new B.Color3(1, 1, 1); trailM.alpha = 0.45; }, 300));   // 遅めに振ったときもバットが届くまで球を本塁上に残す
       }, windup);
       return startAt + pt.flight;
     }
