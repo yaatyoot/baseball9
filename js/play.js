@@ -41,13 +41,19 @@
   }
 
   // ---- 打球の軌道（空気抵抗・バウンド・転がり・フェンス） ----
-  const C = { drag: 0.0045, ofReact: 0.38, ofV: 5.8, xbMargin: 0.1 };
+  // 調整値（打球の回転と揚力を入れて滞空時間が実際に近くなったので、外野手の出足・走者の判断・クッションの時間を合わせ直した）
+  const C = { drag: 0.007, lift: 0.0174, spinK: 1, side: 0.02, spin0: 300, spinLa: 10, spinSl: 120, ofReact: 1.5, ofV: 6.6, xbMargin: 0.3, caromR: 0.7, caromC: 0.3 };
+  // 打球の回転（rpm）：上がる打球ほど強いバックスピン、ゴロはトップスピン
+  const spinOf = la => la >= 4 ? Math.min(3000, C.spin0 + Math.max(0, la - C.spinLa) * C.spinSl) : -600 - (4 - la) * 60;
+  // 揚力係数（Sawicki らの近似）：S = 回転の周速 ÷ 球速
+  const liftCL = (spin, sp) => { const S = Math.abs(spin) * 2 * Math.PI / 60 * 0.0366 / Math.max(5, sp); return Math.sign(spin) * S / (0.4 + 2.32 * S); };
   function flight(ev, la, ang, start) {
     const v0 = ev / 3.6, lr = la * Math.PI / 180;
     const p = { x: start ? start[0] : 0, y: 0.85, z: start ? start[1] : 0.35 };
     const v = { x: Math.sin(ang) * Math.cos(lr) * v0, y: Math.sin(lr) * v0, z: Math.cos(ang) * Math.cos(lr) * v0 };
     const pts = [];
-    let t = 0, land = -1, rolling = false, wall = false, hr = false, grd = false, apex = 0, apexI = 0;
+    let t = 0, land = -1, rolling = false, wall = false, hr = false, grd = false, apex = 0, apexI = 0, bounced = false;
+    const spin = spinOf(la), side = clamp(ang / (Math.PI / 4), -1, 1) * clamp((la - 5) / 20, 0, 1);
     for (let n = 0; n < 1600; n++) {
       pts.push([t, p.x, p.y, p.z]);
       if (p.y > apex) { apex = p.y; apexI = pts.length - 1; }
@@ -55,11 +61,20 @@
         const sp = Math.hypot(v.x, v.z);
         if (sp < 0.25) break;
         const r = Math.hypot(p.x, p.z);
-        const dec = r < 28 && Math.abs(p.x) + Math.abs(p.z - B45) > 26 ? 4.2 : 3.0; // 内野の土は止まりやすい
+        const dec = r < 28 && Math.abs(p.x) + Math.abs(p.z - B45) > 26 ? 4.2 : 3.4; // 内野の土は止まりやすい
         const ns = Math.max(0, sp - dec * DT); v.x *= ns / sp; v.z *= ns / sp;
       } else {
-        const sp = Math.hypot(v.x, v.y, v.z);
-        v.x -= C.drag * sp * v.x * DT; v.y -= (9.8 + C.drag * sp * v.y) * DT; v.z -= C.drag * sp * v.z * DT;
+        // 空気抵抗＋回転による揚力（バックスピンで浮き上がり、頂点のあと急に落ちる）＋ライン際へ切れる横回転
+        const sp = Math.hypot(v.x, v.y, v.z), vh = Math.hypot(v.x, v.z) || 1e-6;
+        const cl = bounced ? 0 : liftCL(spin * Math.exp(-t / 6), sp) * C.spinK;
+        const L = C.lift * cl * sp * sp;
+        // 揚力の向き：速度に直交し、上向き（鉛直面内）
+        const ux = -v.x * v.y / (sp * vh), uy = vh / sp, uz = -v.z * v.y / (sp * vh);
+        // 横回転：水平面で速度に直交、ファウルラインの方へ
+        const sl = bounced ? 0 : C.lift * C.side * side * sp * sp, sx = v.z / vh, sz = -v.x / vh;
+        v.x += (-C.drag * sp * v.x + L * ux + sl * sx) * DT;
+        v.y += (-9.8 - C.drag * sp * v.y + L * uy) * DT;
+        v.z += (-C.drag * sp * v.z + L * uz + sl * sz) * DT;
       }
       p.x += v.x * DT; p.y += v.y * DT; p.z += v.z * DT; t += DT;
       const r = Math.hypot(p.x, p.z), a = angOf(p.x, p.z);
@@ -83,9 +98,13 @@
         if (land < 0) land = pts.length;
         p.y = 0.037;
         if (!rolling) {
-          const nearHome = Math.hypot(p.x, p.z) < 6;   // 本塁付近の土はよく跳ねる（高いバウンド）
-          const vy = -v.y * (nearHome ? 0.62 : 0.4); v.x *= nearHome ? 0.6 : 0.74; v.z *= nearHome ? 0.6 : 0.74; v.y = vy;
-          if (vy < 1.1) { rolling = true; v.y = 0; }
+          // バウンド：土は高く跳ね、芝は勢いを吸う。何度か小さく弾んでから転がる
+          const r0 = Math.hypot(p.x, p.z), nearHome = r0 < 6;
+          const dirt = nearHome || (r0 < 28 && Math.abs(p.x) + Math.abs(p.z - B45) > 26) || (r0 >= 28 && r0 < 45 && Math.abs(p.x) < 30 && p.z > 20);
+          const steep = Math.abs(v.y) / (Math.hypot(v.x, v.y, v.z) || 1);   // 落ちてくる角度が急なほど前への勢いを失う
+          const e = nearHome ? 0.6 : dirt ? 0.5 : 0.4, fr = (bounced ? (dirt ? 0.93 : 0.86) : nearHome ? 0.62 : dirt ? 0.8 : 0.8) - (nearHome ? 0 : dirt ? 0.15 : 0.35) * steep;
+          const vy = -v.y * e; v.x *= fr; v.z *= fr; v.y = vy; bounced = true;
+          if (vy < 0.7) { rolling = true; v.y = 0; }
         }
       }
     }
@@ -129,7 +148,12 @@
       const f = F[k], lk = lastKey(f);
       const from = [lk[1], lk[2]];
       const start = Math.max(t0, lk[0]);
-      if (start > lk[0]) f.keys.push([start, from[0], from[1]]);
+      if (start > lk[0]) {
+        // 打球を読んでいる間も、見た目では目標の方へ少しずつ歩き出す（到着時刻は変えない）
+        const dd = d2(from, to), wait = start - lk[0];
+        if (f.keys.length === 1 && wait > 0.5 && dd > 3) { const m = Math.min(dd * 0.15, wait * 1.2); f.keys.push([start, from[0] + (to[0] - from[0]) / dd * m, from[1] + (to[1] - from[1]) / dd * m]); }
+        else f.keys.push([start, from[0], from[1]]);
+      }
       const arr = Math.max(start + travel(f, d2(from, to)), minArrive || 0);
       f.keys.push([arr, to[0], to[1]]);
       return arr;
@@ -598,7 +622,7 @@
       } else if (rnd() < clamp(0.004 + (55 - fch.ctch) * 0.0002, 0.001, 0.012)) { bobble = 1.4; errorBy = ch; }
       // フェンスに当たった打球・線際の打球は処理に手間取ることがある
       let carom = 0;
-      if (!infieldPlay && (fl.wall || poss.how === "stop")) carom = rnd() * 1.5 + (Math.abs(angOf(P0[0], P0[1])) > 0.6 ? 0.7 : 0);
+      if (!infieldPlay && (fl.wall || poss.how === "stop")) carom = rnd() * C.caromR + (Math.abs(angOf(P0[0], P0[1])) > 0.6 ? C.caromC : 0);
       const tf = posT + bobble + carom;
       const tRel = tf + fch.transfer + (poss.how === "dive" ? 0.45 : 0) + (OFS.includes(ch) ? 0.15 : 0);
       fHold(ch, tf);
