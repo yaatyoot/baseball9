@@ -268,7 +268,7 @@
     outer.position.set(0, -0.05, 60); outer.material = mat("outerM", dome ? "#2b2f36" : night ? "#24461f" : "#3a7a32");
 
     const mound = keep(B.MeshBuilder.CreateCylinder("mound", { diameterTop: 1.6, diameterBottom: 5.5, height: 0.25, tessellation: 40 }, scene));
-    mound.position.set(0, 0.0, MOUND); mound.material = mat("moundM", RETRO ? "#a06a10" : "#a07c52"); mound.receiveShadows = true;
+    mound.position.set(0, 0.0, MOUND); mound.material = mat("moundM", RETRO ? "#6e4a0c" : "#a07c52"); mound.receiveShadows = true;
     const white = mat("whiteM", "#ffffff", { emissive: "#3a3a3a" });
     const plate = keep(new B.Mesh("plate", scene));
     {
@@ -451,7 +451,7 @@
     // ---- ブルペン（両翼のファウルゾーン、ファウルライン沿い） ----
     const bullpens = [];
     {
-      const dirtM = mat("bpDirt", RETRO ? "#a06a10" : "#a07c52"); dirtM.zOffset = -2;
+      const dirtM = mat("bpDirt", RETRO ? "#6e4a0c" : "#a07c52"); dirtM.zOffset = -2;
       for (const sx of [-1, 1]) {
         const d = [sx / Math.SQRT2, 1 / Math.SQRT2], n = [sx / Math.SQRT2, -1 / Math.SQRT2];
         const at = (u, off) => [d[0] * u + n[0] * off, d[1] * u + n[1] * off];

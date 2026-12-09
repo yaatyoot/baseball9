@@ -424,7 +424,8 @@ void main(void) {
       if (pitcher) {
         const lefty = side > 0, P = Poses.PITCH;
         const base = { ry: Math.PI, x: pitcher.home ? pitcher.home.x : 0, z: pitcher.home ? pitcher.home.z : MOUND };
-        const keys = [[0, P.rest], [0.12, P.set], [0.3, P.set], [0.55, P.lift], [0.62, P.lift], [0.86, P.cock], [1, P.release]];
+        // 着地からリリースまでは一瞬（実際は約0.15秒）
+        const keys = [[0, P.rest], [0.12, P.set], [0.3, P.set], [0.52, P.lift], [0.6, P.lift], [0.78, P.stride], [0.9, P.footContact], [0.96, P.layback], [1, P.release]];
         const follow = [[0, P.release], [0.3, P.follow], [0.75, P.field]];
         const tok = ++pitchPoseToken;
         const pose = k => { if (tok !== pitchPoseToken) return; if (dbgK != null) k = dbgK; Poses.apply(pitcher, Poses.sample(keys, k), lefty, base); };
