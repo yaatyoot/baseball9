@@ -2,6 +2,7 @@
    座標：本塁=原点、+z=中堅方向、+x=一塁側、y=上。単位はメートル。 */
 (function (root) {
   "use strict";
+  const BALL_S = 1.7;   // 球の大きさ（実物の1.7倍）
   const ZW = 0.25, ZH = 0.24, ZY = 0.56;  // ゾーン座標→世界座標（半幅・半高・中心高さ）。2〜3頭身の打者のひざ〜胸
   const MOUND = 18.44, B45 = 19.4;
   const BASES = [[0, 0], [B45, B45], [0, 2 * B45], [-B45, B45], [0, 0]]; // 本塁,一,二,三,本塁
@@ -117,7 +118,7 @@ void main(void) {
       }
       ballTex.update();
     }
-    const ball = B.MeshBuilder.CreateSphere("ball", { diameter: 0.075, segments: 14 }, scene);
+    const ball = B.MeshBuilder.CreateSphere("ball", { diameter: 0.075 * BALL_S, segments: 14 }, scene);   // ドットの画面でも見えるよう大きめ
     const ballM = new B.StandardMaterial("ballM", scene); ballM.diffuseTexture = ballTex; ballM.emissiveColor = new B.Color3(0.35, 0.35, 0.35); ballM.specularColor = new B.Color3(0.2, 0.2, 0.2);
     ball.material = ballM; ball.isVisible = false;
     stadium.addShadowCaster(ball);
@@ -172,7 +173,7 @@ void main(void) {
       });
       if (camMode === "bat") fielders.C.root.setEnabled(false);
       batterPlayer = null;
-      if (!bat) { bat = makeBat(["#c9a06a", "#5a3620", "#1a1a1a"][Math.floor(Math.random() * 3)]); bat.mesh.scaling.setAll(BAT_S); }
+      if (!bat) { bat = makeBat(["#c9a06a", "#5a3620", "#1a1a1a"][Math.floor(Math.random() * 3)]); bat.mesh.scaling.set(BAT_W, BAT_S, BAT_W); }
     }
     function setBatter(player) {
       if (batter && batterPlayer === player) { layoutBatter(); return; }
@@ -250,7 +251,7 @@ void main(void) {
     // スイングのキー（打者の立ち位置から見たワールド座標。+z が投手、px が本塁の方向）
     // バットは水平に回る：捕手側を向く→本塁の方→投手の方→体の後ろへ巻きつく
     let batAim = null;   // 今の投球の到達点（芯をここに合わせる）
-    const BAT_S = 0.85;  // 2〜3頭身の体に合わせてバットも少し短く
+    const BAT_S = 1.1, BAT_W = 1.6;  // ファミスタ風：長さ1.1倍・太さ1.6倍の大きなバット
     const SWEET = 0.66 * BAT_S;  // グリップから芯までの距離（m）
     function batKeys() {
       const px = batterLeft ? -1 : 1;
@@ -415,7 +416,7 @@ void main(void) {
       let path2 = path;
       if (pitcher) {
         const arm = side > 0 ? pitcher.arms[0] : pitcher.arms[1];
-        if (!handBall) { handBall = B.MeshBuilder.CreateSphere("hb", { diameter: 0.075, segments: 8 }, scene); handBall.material = ball.material; }
+        if (!handBall) { handBall = B.MeshBuilder.CreateSphere("hb", { diameter: 0.075 * BALL_S, segments: 8 }, scene); handBall.material = ball.material; }
         handBall.parent = arm.hand; handBall.position.set(0, -0.075, 0.03); handBall.setEnabled(true);
       }
       const startAt = performance.now() + windup;
@@ -613,8 +614,8 @@ void main(void) {
       const drawn = new Set();
       ball.isVisible = true; ballShadow.isVisible = true; startTrail(hr ? 60 : 36, 0.07);
       // 上から見ても分かるよう、打球は大きめに描き、輪郭と濃い影を付ける
-      ball.scaling.setAll(4); ball.renderOutline = true; ball.outlineColor = new B.Color3(0.1, 0.1, 0.1); ball.outlineWidth = 0.012;
-      ballShadow.scaling.setAll(3.2);
+      ball.scaling.setAll(3.2); ball.renderOutline = true; ball.outlineColor = new B.Color3(0.1, 0.1, 0.1); ball.outlineWidth = 0.012;
+      ballShadow.scaling.setAll(4);
       timeScale = opt.slow ? 0.45 : hr ? 0.6 : 1;
       // 9イニングス2013風：真上寄り（約70度）から寄って打球を追う
       const followCam = (x, z, hgt, y) => { y = y || 0; setCam("top", V(x, hgt + y, z - hgt * 0.36), V(x, y, z), 1.1, 0.82); };   // 高い打球は球の高さに合わせて見る
