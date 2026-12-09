@@ -2,10 +2,17 @@
    座標：本塁=原点、+z=中堅方向、+x=一塁側、y=上。単位はメートル。 */
 (function (root) {
   "use strict";
-  const ZW = 0.25, ZH = 0.3, ZY = 0.78;  // ゾーン座標→世界座標（半幅・半高・中心高さ）
+  const ZW = 0.25, ZH = 0.24, ZY = 0.56;  // ゾーン座標→世界座標（半幅・半高・中心高さ）。2〜3頭身の打者のひざ〜胸
   const MOUND = 18.44, B45 = 19.4;
   const BASES = [[0, 0], [B45, B45], [0, 2 * B45], [-B45, B45], [0, 0]]; // 本塁,一,二,三,本塁
   const FIELD_HOME = (root.PlaySim && root.PlaySim.POS) || { P: [0, 18.6], C: [0, -1.0], "1B": [20.5, 24.5], "2B": [10, 35.5], SS: [-10.5, 35.5], "3B": [-19, 23.5], LF: [-33, 80], CF: [0, 94], RF: [33, 80] };
+  // ファミコン風の描き方（on=false で通常の解像度）
+  const RETRO = { on: true, w: 256, h: 224 };
+  const NES = [0x7C7C7C, 0x0000FC, 0x0000BC, 0x4428BC, 0x940084, 0xA80020, 0xA81000, 0x881400, 0x503000, 0x007800, 0x006800, 0x005800, 0x004058, 0x000000,
+    0xBCBCBC, 0x0078F8, 0x0058F8, 0x6844FC, 0xD800CC, 0xE40058, 0xF83800, 0xE45C10, 0xAC7C00, 0x00B800, 0x00A800, 0x00A844, 0x008888,
+    0xF8F8F8, 0x3CBCFC, 0x6888FC, 0x9878F8, 0xF878F8, 0xF85898, 0xF87858, 0xFCA044, 0xF8B800, 0xB8F818, 0x58D854, 0x58F898, 0x00E8D8, 0x787878,
+    0xA4E4FC, 0xB8B8F8, 0xD8B8F8, 0xF8B8F8, 0xF8A4C0, 0xF0D0B0, 0xFCE0A8, 0xF8D878, 0xD8F878, 0xB8F8B8, 0xB8F8D8, 0x00FCFC, 0xF8D8F8]
+    .flatMap(c => [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255]);
   const zoneToWorld = (x, y) => ({ x: x * ZW, y: ZY + y * ZH });
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -16,9 +23,16 @@
     opts = opts || {};
     const B = BABYLON, V = (x, y, z) => new B.Vector3(x, y, z);
     let engine;
-    try { engine = new B.Engine(canvas, true, { preserveDrawingBuffer: false, stencil: true, antialias: true }, true); }
+    try { engine = new B.Engine(canvas, !RETRO.on, { preserveDrawingBuffer: false, stencil: true, antialias: !RETRO.on }, !RETRO.on); }
     catch (e) { return null; }
-    engine.setHardwareScalingLevel(1 / Math.min(2, window.devicePixelRatio || 1));
+    // ファミコン風：内部の解像度を約256×224まで落として描き、拡大はドットのまま（CSS の pixelated）
+    const setScale = () => {
+      if (!RETRO.on) { engine.setHardwareScalingLevel(1 / Math.min(2, window.devicePixelRatio || 1)); return; }
+      const w = canvas.clientWidth || 256, h = canvas.clientHeight || 224;
+      engine.setHardwareScalingLevel(Math.max(1, Math.min(w / RETRO.w, h / RETRO.h)));
+    };
+    setScale();
+    if (RETRO.on) canvas.style.imageRendering = "pixelated";
     const scene = new B.Scene(engine);
     scene.clearColor = new B.Color4(0, 0, 0, 1);
     const stadium = Stadium.build(scene, { night: !!opts.night, park: opts.park, fill: opts.fill, homeColor: opts.homeColor, awayColor: opts.awayColor });
@@ -26,6 +40,25 @@
     // ---- カメラ ----
     const cam = new B.FreeCamera("cam", V(0, 2.4, -5.6), scene);
     cam.minZ = 0.05; cam.maxZ = 2000; cam.fov = 0.82;
+    // ファミコンの色数：画面の色をファミコンのパレット（約54色）のいちばん近い色に置き換える
+    if (RETRO.on && B.PostProcess && B.Effect) {
+      B.Effect.ShadersStore.nesPalFragmentShader = `precision highp float;
+varying vec2 vUV; uniform sampler2D textureSampler; uniform vec3 pal[${NES.length / 3}];
+void main(void) {
+  vec3 c = texture2D(textureSampler, vUV).rgb;
+  // 明るさ（Y）と色み（U,V）に分けて比べ、色みのずれを重く見る（砂色が灰色にならないように）
+  mat3 yuv = mat3(0.299, -0.147, 0.615, 0.587, -0.289, -0.515, 0.114, 0.436, -0.100);
+  vec3 a = yuv * c;
+  float best = 1e9; vec3 bc = c;
+  for (int i = 0; i < ${NES.length / 3}; i++) { vec3 d = a - yuv * pal[i]; float e = d.x * d.x + 2.5 * (d.y * d.y + d.z * d.z); if (e < best) { best = e; bc = pal[i]; } }
+  gl_FragColor = vec4(bc, 1.0);
+}`;
+      const pp = new B.PostProcess("nesPal", "nesPal", ["pal"], null, 1.0, cam, B.Texture.NEAREST_SAMPLINGMODE, engine);
+      pp.onApply = e => e.setArray3("pal", NES);
+      // テクスチャもぼかさずドットのまま（芝の縞の境目に中間色の線が出ないように）
+      const crisp = () => scene.textures.forEach(t => { if (t.updateSamplingMode && t.samplingMode !== B.Texture.NEAREST_SAMPLINGMODE) t.updateSamplingMode(B.Texture.NEAREST_SAMPLINGMODE); });
+      setTimeout(crisp, 500); setTimeout(crisp, 3000);
+    }
     // 打撃・投球のカメラ：本塁の後ろやや上から（打者が手前に大きく映る）
     const BAT_CAM = { pos: V(0, 1.05, -3.7), target: V(0, 0.72, 18.4), fov: 0.64 };  // 打者のすぐ後ろの低い位置（9イニングス2013風）
     const FOV = 0.82;
@@ -139,7 +172,7 @@
       });
       if (camMode === "bat") fielders.C.root.setEnabled(false);
       batterPlayer = null;
-      if (!bat) bat = makeBat(["#c9a06a", "#5a3620", "#1a1a1a"][Math.floor(Math.random() * 3)]);
+      if (!bat) { bat = makeBat(["#c9a06a", "#5a3620", "#1a1a1a"][Math.floor(Math.random() * 3)]); bat.mesh.scaling.setAll(BAT_S); }
     }
     function setBatter(player) {
       if (batter && batterPlayer === player) { layoutBatter(); return; }
@@ -217,7 +250,8 @@
     // スイングのキー（打者の立ち位置から見たワールド座標。+z が投手、px が本塁の方向）
     // バットは水平に回る：捕手側を向く→本塁の方→投手の方→体の後ろへ巻きつく
     let batAim = null;   // 今の投球の到達点（芯をここに合わせる）
-    const SWEET = 0.66;  // グリップから芯までの距離（m）
+    const BAT_S = 0.85;  // 2〜3頭身の体に合わせてバットも少し短く
+    const SWEET = 0.66 * BAT_S;  // グリップから芯までの距離（m）
     function batKeys() {
       const px = batterLeft ? -1 : 1;
       const ks = [
@@ -227,6 +261,9 @@
         { k: V(px * 0.12, 1.2, 0.42), d: V(-px * 0.1, 0.2, 1) },        // 振り抜き：投手の方へ
         { k: V(-px * 0.08, 1.45, 0.18), d: V(-px * 0.6, -0.35, -0.7) }, // フォロースルー：前の肩の上から背中へ
       ];
+      // 体の大きさ（2〜3頭身なら肩が低く腕が短い）に合わせて手元の位置を縮める
+      const bk = batter && batter.bodyK;
+      if (bk) for (let i = 0; i < ks.length; i++) ks[i] = { k: V(ks[i].k.x * bk.a, ks[i].k.y * bk.y, ks[i].k.z * bk.a), d: ks[i].d };
       if (batLoad) ks[0] = { k: ks[0].k.add(V(px * -0.04, 0.03, -0.12).scale(batLoad)), d: ks[0].d.add(V(0, 0, -0.25).scale(batLoad)) };   // トップ：手を捕手側へ引き、バットを寝かせる
       if (batAim && batter) {
         // インパクト：バットの芯が球の通る位置に来るよう、手元の位置を逆算する（低めはヘッドを下げる）
@@ -264,7 +301,7 @@
       const T = B.Vector3.TransformCoordinates(targetW, inv);   // 背骨から見た目標
       const S = arm.sh.position;
       const r1 = arm.el.position, r2 = arm.hand.position;
-      const L1 = r1.length(), L2 = r2.length() + PALM;
+      const sc = arm.sh.scaling.x, L1 = r1.length() * sc, L2 = (r2.length() + PALM) * sc;
       let D = T.subtract(S); let d = D.length();
       d = clamp(d, Math.abs(L1 - L2) + 0.01, L1 + L2 - 0.005);
       const u = D.normalize();
@@ -328,7 +365,7 @@
     const anim = (dur, step, scaled) => new Promise(res => tasks.push({ dur, step, done: res, scaled: scaled !== false }));
     const wait = ms => anim(ms, () => { });
     engine.runRenderLoop(() => scene.render());
-    const onResize = () => engine.resize();
+    const onResize = () => { setScale(); engine.resize(); };
     window.addEventListener("resize", onResize);
 
     function setCam(mode, pos, target, speed, fov) { camMode = mode; camGoal.pos = pos; camGoal.target = target; camGoal.speed = speed || 1; camGoal.fov = fov || FOV; }

@@ -471,12 +471,33 @@
       // 体格：胴は gw、脚は gl、頭はそのまま（なめらかにつなぐ）
       const kOf = y => (gl + (gw - gl) * sm(0.6, 0.85, y)) * (1 - sm(1.45, 1.58, y)) + sm(1.45, 1.58, y);
       const girth = (x, y, z) => { const k = kOf(y); return [x * k, y, (z - 0.02) * k + 0.02]; };
+      // ---- ファミスタ風の2〜3頭身：脚と胴を縮め、頭と腕は骨の拡大縮小で ----
+      const PV = {}; for (const nd of BODY3.nodes) PV[nd.n] = nd.p;
+      const hJ = PV.thighL[1];
+      const TY = y => y < hJ ? y * CHIBI.leg : hJ * CHIBI.leg + (y - hJ) * CHIBI.torso;
+      const groupOf = n => /^(thigh|knee|foot)/.test(n) ? "leg" : n === "head" ? "head" : /^(sh|el|hand|mid|fing|thA|thB)[LR]$/.test(n) ? "arm" + n.slice(-1) : "torso";
+      const chibiN = (n, q) => {
+        if (!CHIBI.on) return q;
+        const gname = groupOf(n);
+        if (gname === "leg") return [q[0], q[1] * CHIBI.leg, q[2]];
+        if (gname === "torso") return [q[0], TY(q[1]), q[2]];
+        const pv = gname === "head" ? PV.head : PV["sh" + gname.slice(-1)];
+        return [q[0], q[1] + TY(pv[1]) - pv[1], q[2]];
+      };
+      // 頂点：骨の重みで各グループの変形を混ぜる（つなぎ目がなめらか）
+      const chibiV = v => {
+        const q = [BODY3.v[v * 3], BODY3.v[v * 3 + 1], BODY3.v[v * 3 + 2]];
+        if (!CHIBI.on) return q;
+        const o = [0, 0, 0];
+        for (let j = 0; j < 4; j++) { const w = BODY3.jw[v * 4 + j]; if (!w) continue; const r = chibiN(BODY3.nodes[BODY3.ji[v * 4 + j]].n, q); o[0] += r[0] * w; o[1] += r[1] * w; o[2] += r[2] * w; }
+        return o;
+      };
       // 骨（変換ノード）：基準姿勢では回転なし。位置だけ持つ
       const N = {}, MP = {};
       const bonesList = [];
       const skel = new B.Skeleton("sk", "sk" + (skelN++), scene);
       for (const nd of BODY3.nodes) {
-        const wp = girth(nd.p[0], nd.p[1], nd.p[2]);
+        const cp = chibiN(nd.n, nd.p), wp = girth(cp[0], cp[1], cp[2]);
         MP[nd.n] = wp;
         const pp = nd.parent ? MP[nd.parent] : [0, 0, 0];
         const t = new B.TransformNode(nd.n, scene);
@@ -489,6 +510,7 @@
         bonesList.push(bone);
       }
       root.onDisposeObservable.add(() => skel.dispose());
+      if (CHIBI.on) { N.head.scaling.setAll(CHIBI.head); N.shL.scaling.setAll(CHIBI.arm); N.shR.scaling.setAll(CHIBI.arm); }
       // 面ごとの色（基準姿勢での位置で塗り分け）
       const V = BODY3.v, T = BODY3.t, JI = BODY3.ji, JW = BODY3.jw;
       const nodeName = i => BODY3.nodes[i].n;
@@ -517,7 +539,7 @@
         const rgb = colorOf(BODY3.mats[BODY3.m[t]], cy / 3, cx / 3, cz / 3, nodeName(JI[v0 * 4]));
         for (let k = 0; k < 3; k++) {
           const o = t * 3 + k, v = T[o];
-          const q = girth(V[v * 3], V[v * 3 + 1], V[v * 3 + 2]);
+          const cv = chibiV(v), q = girth(cv[0], cv[1], cv[2]);
           pos[o * 3] = q[0]; pos[o * 3 + 1] = q[1]; pos[o * 3 + 2] = q[2];
           col[o * 4] = rgb[0]; col[o * 4 + 1] = rgb[1]; col[o * 4 + 2] = rgb[2]; col[o * 4 + 3] = 1;
           for (let j = 0; j < 4; j++) { mi[o * 4 + j] = JI[v * 4 + j]; mw[o * 4 + j] = JW[v * 4 + j]; }
@@ -555,7 +577,7 @@
       const blob = B.MeshBuilder.CreateGround("blob", { width: 0.9, height: 0.9 }, scene);
       blob.parent = root; blob.position.y = 0.012; blob.material = blobMat(); blob.isPickable = false;
       // 小物は骨（ノード）に付ける。位置はモデル座標で指定してノードからの相対に直す
-      const at = (m, nn, x, y, z) => { const q = girth(x, y, z), b = MP[nn]; m.parent = N[nn]; m.position.set(q[0] - b[0], q[1] - b[1], q[2] - b[2]); return m; };
+      const at = (m, nn, x, y, z) => { const c = chibiN(nn, [x, y, z]), q = girth(c[0], c[1], c[2]), b = MP[nn]; m.parent = N[nn]; m.position.set(q[0] - b[0], q[1] - b[1], q[2] - b[2]); return m; };
       const head = N.head, spine = N.spine, chest = N.chest;
       // まゆ（顔つき：ふつう・つり目・たれ目・太まゆ）
       for (const sx of [-1, 1]) {
@@ -610,7 +632,7 @@
         const side = sfx === "L" ? -1 : 1;
         const outer = y => { let best = null; for (let v = 0; v < V.length / 3; v++) { const vy = V[v * 3 + 1], vx = V[v * 3] * side; if (/^(thigh|knee)/.test(BODY3.nodes[JI[v * 4]].n) && Math.abs(vy - y) < 0.035 && vx > 0.03 && vx < 0.25 && Math.abs(V[v * 3 + 2]) < 0.12 && (!best || vx > best[0] * side)) best = [V[v * 3], vy, V[v * 3 + 2]]; } return best; };
         const seg = (nn, ys) => {
-          const pts = ys.map(outer).filter(Boolean).map(q => { const g2 = girth(q[0] + side * 0.012, q[1], q[2]); const b = MP[nn]; return new B.Vector3(g2[0] - b[0], g2[1] - b[1], g2[2] - b[2]); });
+          const pts = ys.map(outer).filter(Boolean).map(q => { const c2 = chibiN(nn, [q[0] + side * 0.012, q[1], q[2]]), g2 = girth(c2[0], c2[1], c2[2]); const b = MP[nn]; return new B.Vector3(g2[0] - b[0], g2[1] - b[1], g2[2] - b[2]); });
           if (pts.length < 2) return;
           const tb = B.MeshBuilder.CreateTube("pipe", { path: pts, radius: 0.007, tessellation: 5 }, scene);
           tb.parent = N[nn]; tb.material = pipeM;
@@ -654,8 +676,11 @@
       }
       const hips = N.hips, hipY = hips.position.y;
       const legs = ["L", "R"].map(sfx => ({ thigh: N["thigh" + sfx], knee: N["knee" + sfx], foot: N["foot" + sfx] }));
-      return { root, hips, spine, chest, head, legs, arms, fist: (i, k) => fist(arms[i], k), name: p ? p.name : "", en: p ? p.en || "" : "", pid: p ? p.id : null, build: { s, g }, hipY, hipX: Math.abs(legs[0].thigh.position.x), legK: hipY / 0.95 };
+      const shY = MP.shR[1];
+      return { root, hips, spine, chest, head, legs, arms, fist: (i, k) => fist(arms[i], k), bodyK: { y: shY / 1.434, a: CHIBI.on ? CHIBI.arm : 1 }, name: p ? p.name : "", en: p ? p.en || "" : "", pid: p ? p.id : null, build: { s, g }, hipY, hipX: Math.abs(legs[0].thigh.position.x), legK: hipY / 0.95 };
     }
+    // ファミスタ風の体型（on=false で実際の比率）
+    const CHIBI = { on: true, leg: 0.6, torso: 0.78, head: 1.75, arm: 0.8 };
     const OUTLINE = new B.Color3(0.06, 0.06, 0.07);
     let _blobMat = null;
     function blobMat() {
