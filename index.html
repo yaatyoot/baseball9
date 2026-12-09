@@ -201,6 +201,24 @@ td.n { text-align: left; white-space: nowrap; }
 #game.retro #msg { text-shadow: 2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000; letter-spacing: 1px; }
 #game.retro #msg.big { color: #f8b800; }
 #game.retro .rk { border-radius: 0 !important; }
+
+/* ---- ファミコン風：タイトル・メニュー・選手交代などの画面もドット文字と角ばった枠に ---- */
+body.retro { --bg: #000000; --panel: #000000; --panel2: #0000bc; --line: #fcfcfc; --text: #fcfcfc; --dim: #bcbcbc; --accent: #f8b800; --good: #58d854; --bad: #f83800; --ball: #3cbcfc; }
+body.retro, body.retro button, body.retro select, body.retro input { font-family: "DotGothic16", "Osaka-Mono", monospace !important; -webkit-font-smoothing: none; }
+body.retro * { border-radius: 0 !important; box-shadow: none !important; }
+body.retro b, body.retro strong, body.retro h1, body.retro h2, body.retro h3, body.retro th, body.retro button, body.retro .pbtn, body.retro .big { font-weight: 400 !important; }
+body.retro #title h1 { font-size: 36px; letter-spacing: 4px; color: #fcfcfc; text-shadow: 3px 3px 0 #0000bc !important; }
+body.retro .teamBtn, body.retro .seg, body.retro select, body.retro .pbtn { border: 2px solid #fcfcfc; background: #000; }
+body.retro .teamBtn.sel, body.retro .seg button.sel, body.retro .pbtn.sel { background: #0000bc; color: #f8b800; border-color: #f8b800; }
+body.retro .seg { padding: 2px; gap: 2px; }
+body.retro .seg button { border: 0; }
+body.retro .big, body.retro .pbtn.go { background: #f83800; color: #fcfcfc; border: 3px solid #fcfcfc; }
+body.retro .note { color: #bcbcbc; }
+body.retro #sheetIn { background: #000 !important; border: 3px solid #fcfcfc !important; border-bottom: 0 !important; }
+body.retro #sheetIn h3 { color: #f8b800; }
+body.retro #sheetIn .li, body.retro #sheetIn .li2 { border-color: #fcfcfc !important; }
+body.retro table, body.retro td, body.retro th { border-color: #fcfcfc !important; }
+body.retro ::-webkit-scrollbar { width: 6px; } body.retro ::-webkit-scrollbar-thumb { background: #fcfcfc; }
 </style>
 </head>
 <body>

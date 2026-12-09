@@ -12,6 +12,9 @@
   const rk = (label, v) => `${label}<span class="rk rk${rankOf(v)}">${rankOf(v)}</span>${v}`;
   const rkt = (label, v) => `${label}${rankOf(v)}${v}`; // 色を使えない所（選択肢）用
 
+  // ファミコン風の表示（ドット文字・角ばった枠）。タイトルやメニューの画面にも使う
+  const RETRO_UI = true;
+  document.body.classList.toggle("retro", RETRO_UI);
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
@@ -266,8 +269,6 @@
     requestAnimationFrame(drawOverlay);
   }
   requestAnimationFrame(drawOverlay);
-  // ファミコン風の表示（ドット文字）
-  const RETRO_UI = true;
   function FONT(px, w) { return RETRO_UI ? `${px + 2}px "DotGothic16", monospace` : `${w || "bold"} ${px}px -apple-system, sans-serif`; }
   function drawMini(ctx, ms) {
     const B45 = 19.4;
