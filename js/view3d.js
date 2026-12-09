@@ -89,7 +89,7 @@
     ball.material = ballM; ball.isVisible = false;
     stadium.addShadowCaster(ball);
     const ballShadow = B.MeshBuilder.CreateDisc("bsh", { radius: 0.09, tessellation: 16 }, scene);
-    ballShadow.rotation.x = Math.PI / 2; ballShadow.material = mat("#000000", { alpha: 0.35 }); ballShadow.isVisible = false;
+    ballShadow.rotation.x = Math.PI / 2; ballShadow.material = mat("#000000", { alpha: 0.55 }); ballShadow.isVisible = false;
     const trailM = new B.StandardMaterial("trailM", scene);
     trailM.emissiveColor = new B.Color3(1, 1, 1); trailM.diffuseColor = new B.Color3(1, 1, 1); trailM.alpha = 0.45; trailM.disableLighting = true; trailM.backFaceCulling = false;
     let trail = null;
@@ -183,15 +183,27 @@
     const Q = B.Quaternion;
     // スイングのキー（打者の立ち位置から見たワールド座標。+z が投手、px が本塁の方向）
     // バットは水平に回る：捕手側を向く→本塁の方→投手の方→体の後ろへ巻きつく
+    let batAim = null;   // 今の投球の到達点（芯をここに合わせる）
+    const SWEET = 0.66;  // グリップから芯までの距離（m）
     function batKeys() {
       const px = batterLeft ? -1 : 1;
-      return [
+      const ks = [
         { k: V(px * 0.16, 1.38, -0.2), d: V(-px * 0.15, 1, -0.45) },    // 構え：後ろの肩の前でバットを立てる
         { k: V(px * 0.2, 1.2, -0.05), d: V(px * 0.25, 0.35, -1) },      // 振り出し：グリップから出てヘッドが残る
         { k: V(px * 0.3, 1.02, 0.28), d: V(px * 1, -0.08, 0.12) },      // インパクト：本塁の上で水平
         { k: V(px * 0.12, 1.2, 0.42), d: V(-px * 0.1, 0.2, 1) },        // 振り抜き：投手の方へ
         { k: V(-px * 0.08, 1.45, 0.18), d: V(-px * 0.6, -0.35, -0.7) }, // フォロースルー：前の肩の上から背中へ
       ];
+      if (batAim && batter) {
+        // インパクト：バットの芯が球の通る位置に来るよう、手元の位置を逆算する（低めはヘッドを下げる）
+        const tilt = clamp((1.0 - batAim.y) * 0.9, -0.25, 0.6);
+        const d = V(px, -tilt, 0.12).normalize();
+        const ball = V(batAim.x, batAim.y, 0.25);
+        const hands = ball.subtract(d.scale(SWEET)).subtract(batter.root.position);
+        ks[2] = { k: hands, d };
+        ks[1] = { k: B.Vector3.Lerp(ks[0].k, hands, 0.55), d: V(px * 0.25, 0.35 - tilt * 0.5, -1) };
+      }
+      return ks;
     }
     const BUNT_KEY = px => ({ k: V(px * 0.38, 1.12, 0.32), d: V(px * 1, 0.25, 0.05) });
     let batMode = "swing", buntK = 0;
@@ -309,6 +321,7 @@
     function throwPitch(pt, throws, windup) {
       battingCam(false);
       const path = pitchPath(pt, throws);
+      { const e = zoneToWorld(pt.x, pt.y); batAim = { x: e.x, y: e.y }; }
       const side = throws === "左" ? 1 : -1;
       // 投球フォーム（仮）：足を上げる→踏み出す→腕を振る
       if (pitcher) {
@@ -366,7 +379,9 @@
     }
 
     // ---- スイング：足を上げる→踏み込み→腰の回転→フォロースルー ----
-    function swing(kind) {
+    // タップした瞬間がほぼインパクト：振り出しは素早く（約60ms）、そのあと振り抜く
+    function swing(kind, opt) {
+      opt = opt || {};
       if (!batter || !bat) return Promise.resolve();
       const s = batterLeft ? -1 : 1;
       if (batTrail) { batTrail.dispose(); batTrail = null; }
@@ -375,8 +390,10 @@
       const lift = kind === "upper" ? -0.6 : kind === "down" ? 0.6 : 0;
       const sx0 = batter.spine.rotation.x;
       const frontLeg = batter.legs[batterLeft ? 1 : 0], backLeg = batter.legs[batterLeft ? 0 : 1];
-      return anim(360, k => {
-        const r = ease(k);
+      const K0 = opt.atImpact ? 0.08 : 0;
+      return anim(opt.atImpact ? 300 : 360, k0 => {
+        const k = K0 + (1 - K0) * k0;
+        const r = k < 0.1 ? 0.5 * (k / 0.1) : 0.5 + 0.5 * ease((k - 0.1) / 0.9);
         // 腰と肩を回す
         batter.root.rotation.y = s * Math.PI / 2 - s * r * 0.7;
         batter.spine.rotation.set(sx0, -s * r * 0.75, 0);
@@ -543,9 +560,12 @@
       const fl = Object.entries(fielders).map(([k, f]) => { const q = at2(A.fielders[k], 0); f.root.position.set(q[0], k === "P" ? 0.24 : 0, q[1]); return { k, f, keys: A.fielders[k], last: q }; });
       const drawn = new Set();
       ball.isVisible = true; ballShadow.isVisible = true; startTrail(hr ? 60 : 36, 0.07);
+      // 上から見ても分かるよう、打球は大きめに描き、輪郭と濃い影を付ける
+      ball.scaling.setAll(4); ball.renderOutline = true; ball.outlineColor = new B.Color3(0.1, 0.1, 0.1); ball.outlineWidth = 0.012;
+      ballShadow.scaling.setAll(3.2);
       timeScale = opt.slow ? 0.45 : hr ? 0.6 : 1;
       // 9イニングス2013風：真上寄り（約70度）から寄って打球を追う
-      const followCam = (x, z, hgt) => setCam("top", V(x, hgt, z - hgt * 0.36), V(x, 0, z), 1.1, 0.82);
+      const followCam = (x, z, hgt, y) => { y = y || 0; setCam("top", V(x, hgt + y, z - hgt * 0.36), V(x, y, z), 1.1, 0.82); };   // 高い打球は球の高さに合わせて見る
       followCam(0, 8, 22);
       // 捕球・カバーに向かう地点に半透明のグラブの目印
       clearGloves();
@@ -579,21 +599,24 @@
         A.throws.forEach((th, i) => { if (t >= th.t0 && !drawn.has(i)) { drawn.add(i); drawThrowLine(th.from, th.to); } });
         callMarks = A.marks.filter(m => t >= m.t && t < m.t + 1.4);
         if (hr && !fw && bd > 95) { fw = true; fireworks({ x: bq[0], z: bq[2] }); timeScale = 2.2; }
+        // 打った直後は打者の後ろから打球を目で追い、それから真上寄りのカメラへ
+        if (t < 0.45 && !opt.focus) { setCam("top", V(bq[0] * 0.15, 1.6 + t * 6, -3.7 + t * 4), V(bq[0], Math.max(0.3, bq[1]), bq[2]), 2.2, 0.9); play.t = t; play.ball = [bq[0], bq[2]]; }
+        else
         if (opt.focus && t > opt.focus.t - 1.6) {
           // リプレイ：判定した塁のそばから見る
           const fb = [[0, 0], [19.4, 19.4], [0, 38.8], [-19.4, 19.4], [0, 0]][opt.focus.base];
           setCam("replay", V(fb[0] * 1.25 + (fb[0] >= 0 ? 6 : -6), 3.2, fb[1] - 7), V(fb[0], 0.6, fb[1]), 1.2);
           if (t > opt.focus.t - 0.4 && t < opt.focus.t + 0.3) timeScale = 0.2; else timeScale = 0.45;
         } else if (!hr || !fw) {
-          const hgt = 20 + Math.min(22, Math.max(0, bq[1]) * 0.5) + Math.min(10, maxD * 0.05);
-          followCam(bq[0], bq[2], hgt);
+          const hgt = 20 + Math.min(10, maxD * 0.05);
+          followCam(bq[0], bq[2], hgt, Math.max(0, bq[1]) * 0.75);
         }
         play.t = t; play.ball = [bq[0], bq[2]];
       });
       // 後片付け
       clearGloves(); play = null;
       callMarks = [];
-      timeScale = 1; stopTrail(); ball.isVisible = false; ballShadow.isVisible = false; clearThrowLines(); clearRunners();
+      timeScale = 1; stopTrail(); ball.isVisible = false; ballShadow.isVisible = false; ball.scaling.setAll(1); ball.renderOutline = false; ballShadow.scaling.setAll(1); clearThrowLines(); clearRunners();
       resetFielders();
       batter.root.setEnabled(true);
       layoutBatter();
@@ -646,6 +669,7 @@
       resize: onResize, isFlying: () => flying,
       squareBunt,
       debugPitch(k) { dbgK = k; },
+      debugAim(x, y, r) { const e = zoneToWorld(x, y); batAim = { x: e.x, y: e.y }; ball.isVisible = true; ball.position.set(e.x, e.y, 0.25); const sg = batterLeft ? -1 : 1; batter.root.rotation.y = sg * Math.PI / 2 - sg * r * 0.7; batter.spine.rotation.y = -sg * r * 0.75; setBatPose(r); },
       debugBunt() { squareBunt(); },
       debugBat(r, rot) { if (!batter || !bat) return; const sg = batterLeft ? -1 : 1; batter.root.rotation.y = sg * Math.PI / 2 - sg * r * 0.7; batter.spine.rotation.y = -sg * r * 0.75; setBatPose(r); },
       debugGrip() { holdBat(); const wm = bat.mesh.computeWorldMatrix(true); const f = n => { n.computeWorldMatrix(true); const p = n.getAbsolutePosition(); return [p.x, p.y, p.z].map(v => +v.toFixed(3)); };

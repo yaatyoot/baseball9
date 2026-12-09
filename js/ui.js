@@ -211,6 +211,8 @@
 
   function drawOverlay() {
     const r = $("#stage").getBoundingClientRect();
+    // 画面の大きさが変わったら（横向き・パネルの表示切替など）重ね描きのキャンバスも合わせる
+    { const dpr = window.devicePixelRatio || 1; if (Math.abs(ov.width - r.width * dpr) > 1 || Math.abs(ov.height - r.height * dpr) > 1) resizeOv(); }
     ctx.clearRect(0, 0, r.width, r.height);
     if (!G || $("#feed").classList.contains("on")) { requestAnimationFrame(drawOverlay); return; }
     const c = z2s(0, 0);
@@ -492,7 +494,7 @@
     const before = { bases: G.bases.slice(), batter: G.batter, logLen: G.log.length, half: G.half };
     const res = G.resolvePitch(pt, swing);
     if (!res) return;
-    if (cpuBat && view && (res.call === "swstrike" || res.call === "foul" || res.call === "inplay")) view.swing("normal");
+    if (cpuBat && view && (res.call === "swstrike" || res.call === "foul" || res.call === "inplay")) view.swing("normal", { atImpact: true });
     ui.ball2d = null;
     ui.lastPitch = { x: pt.x, y: pt.y }; ui.lastPitchUntil = performance.now() + 1400;
     ui.lastSpeed = `${pt.speed}km`;
