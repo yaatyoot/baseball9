@@ -30,6 +30,7 @@
 
   // ---------- グラウンドのテクスチャ（真上から見た絵） ----------
   const G = { x0: -92, z0: -30, size: 184, px: 2048 };
+  let RETRO = false;   // ファミスタ風の色（ファミコンのパレットで出る色）
   function drawGround(ctx, G, detail, pk, fenceDist, path) {
     const S = G.px / G.size, DEN = detail || 1;
     const rand = rng(7);
@@ -43,7 +44,7 @@
       ctx.closePath();
     };
     // 9イニングス2013風：少し黄みのある緑で、縞の明暗をはっきり
-    const C1 = turf ? "#74b042" : "#78b445", C2 = turf ? "#58973a" : "#5a9a37";
+    const C1 = RETRO ? "#00b800" : turf ? "#74b042" : "#78b445", C2 = RETRO ? "#00a800" : turf ? "#58973a" : "#5a9a37";
     // 外野とファウルゾーンの縞（中堅方向にのびる縦の縞）
     for (let x = -132, i = 0; x < 132; x += 6, i++) { ctx.fillStyle = i % 2 ? C1 : C2; ctx.fillRect(x, -40, 6, 200); }
     // 内野の縞（塁線に沿った斜め）
@@ -67,14 +68,14 @@
       ctx.globalAlpha = 1;
     };
     const GRASS_COLS = turf ? ["#2c7333", "#56ad58", "#2f6f2f", "#6abb62", "#245f2a"] : ["#2f6f28", "#5aa84b", "#356f2d", "#64b154"];
-    grains(42000, GRASS_COLS, [-95, 95, -30, 150], 0.12, 0.07);
+    if (!RETRO) grains(42000, GRASS_COLS, [-95, 95, -30, 150], 0.12, 0.07);
     // 人工芝のつなぎ目（4.5m間隔のうっすらした線）
     if (turf) {
       ctx.strokeStyle = "rgba(20,60,25,.18)"; ctx.lineWidth = 0.05;
       for (let x = -90; x < 90; x += 4.5) { ctx.beginPath(); ctx.moveTo(x, -30); ctx.lineTo(x, 150); ctx.stroke(); }
     }
     // グラウンドの縁取り（茶色）：外野フェンス沿いは広く、ファウルゾーンのスタンド沿いは細く
-    const BROWN = "#c9a172";
+    const BROWN = RETRO ? "#ac7c00" : "#c9a172";
     ctx.save();
     ctx.beginPath();
     for (let i = 0; i <= 80; i++) { const a = -Math.PI / 4 - 0.03 + (i / 80) * (Math.PI / 2 + 0.06); const d = fenceDist(a) + 2; ctx.lineTo(Math.sin(a) * d, Math.cos(a) * d); }
@@ -83,10 +84,10 @@
     ctx.beginPath(); path.forEach((p, i) => i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)); ctx.closePath();
     ctx.lineWidth = 5; ctx.strokeStyle = BROWN; ctx.lineJoin = "round"; ctx.stroke();
     ctx.restore();
-    grains(9000, ["#b38a5c", "#d8b588", "#a98055"], [-95, 95, 50, 130], 0.12, 0.18);
+    if (!RETRO) grains(9000, ["#b38a5c", "#d8b588", "#a98055"], [-95, 95, 50, 130], 0.12, 0.18);
     // 土：マウンドとベース周り（人工芝の球場）／内野全体（天然芝の球場）
     // 土は明るい砂色の柔らかい塗り
-    const dirt = "#d6b283";
+    const dirt = RETRO ? "#c8901c" : "#d6b283";
     const DIRT_COLS = ["#c9a272", "#e2c497", "#d0aa7a", "#dcbb8c"];
     const spots = turf
       ? [[B45, B45, 2.9], [-B45, B45, 2.9], [0, 2 * B45, 2.9], [0, MOUND, 2.74], [0, 0, 3.96]]
@@ -94,7 +95,7 @@
     if (!turf) {
       ctx.save(); ctx.beginPath(); ctx.moveTo(-160, 155.76); ctx.lineTo(0, -4.24); ctx.lineTo(160, 155.76); ctx.closePath(); ctx.clip();
       ctx.beginPath(); ctx.arc(0, MOUND, 29, 0, Math.PI * 2); ctx.clip();
-      ctx.fillStyle = dirt; ctx.fillRect(-40, -10, 80, 70); grains(30000, DIRT_COLS, [-36, 36, -6, 50], 0.1, 0.25);
+      ctx.fillStyle = dirt; ctx.fillRect(-40, -10, 80, 70); if (!RETRO) grains(30000, DIRT_COLS, [-36, 36, -6, 50], 0.1, 0.25);
       ctx.restore();
       const g = 1.0;
       ctx.save(); ctx.beginPath(); ctx.moveTo(0, 2.2 * Math.SQRT2 + g); ctx.lineTo(B45 - g * 1.4, B45); ctx.lineTo(0, 2 * B45 - 2.2); ctx.lineTo(-B45 + g * 1.4, B45); ctx.closePath(); ctx.clip();
@@ -108,7 +109,7 @@
     for (const [x, z, r] of spots) {
       ctx.save(); ctx.beginPath(); ctx.arc(x, z, r, 0, Math.PI * 2); ctx.clip();
       ctx.fillStyle = dirt; ctx.fillRect(x - r, z - r, 2 * r, 2 * r);
-      grains(2200, DIRT_COLS, [x - r, x + r, z - r, z + r], 0.1, 0.25);
+      if (!RETRO) grains(2200, DIRT_COLS, [x - r, x + r, z - r, z + r], 0.1, 0.25);
       // 踏み跡（少し暗い）
       ctx.globalAlpha = 0.06; ctx.fillStyle = "#8a6440";
       for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(x + (rand() - 0.5) * r, z + (rand() - 0.5) * r, r * 0.25, 0, Math.PI * 2); ctx.fill(); }
@@ -170,6 +171,7 @@
   function build(scene, opts) {
     const B = BABYLON, V = (x, y, z) => new B.Vector3(x, y, z);
     const pk = opts.park || GENERIC;
+    RETRO = !!opts.retro;
     const dome = !!pk.dome;
     const night = !dome && !!opts.night;
     const fenceDist = makeFence(pk);
@@ -266,7 +268,7 @@
     outer.position.set(0, -0.05, 60); outer.material = mat("outerM", dome ? "#2b2f36" : night ? "#24461f" : "#3a7a32");
 
     const mound = keep(B.MeshBuilder.CreateCylinder("mound", { diameterTop: 1.6, diameterBottom: 5.5, height: 0.25, tessellation: 40 }, scene));
-    mound.position.set(0, 0.0, MOUND); mound.material = mat("moundM", "#a07c52"); mound.receiveShadows = true;
+    mound.position.set(0, 0.0, MOUND); mound.material = mat("moundM", RETRO ? "#a06a10" : "#a07c52"); mound.receiveShadows = true;
     const white = mat("whiteM", "#ffffff", { emissive: "#3a3a3a" });
     const plate = keep(new B.Mesh("plate", scene));
     {
@@ -449,7 +451,7 @@
     // ---- ブルペン（両翼のファウルゾーン、ファウルライン沿い） ----
     const bullpens = [];
     {
-      const dirtM = mat("bpDirt", "#a07c52"); dirtM.zOffset = -2;
+      const dirtM = mat("bpDirt", RETRO ? "#a06a10" : "#a07c52"); dirtM.zOffset = -2;
       for (const sx of [-1, 1]) {
         const d = [sx / Math.SQRT2, 1 / Math.SQRT2], n = [sx / Math.SQRT2, -1 / Math.SQRT2];
         const at = (u, off) => [d[0] * u + n[0] * off, d[1] * u + n[1] * off];

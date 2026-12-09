@@ -35,7 +35,7 @@
     if (RETRO.on) canvas.style.imageRendering = "pixelated";
     const scene = new B.Scene(engine);
     scene.clearColor = new B.Color4(0, 0, 0, 1);
-    const stadium = Stadium.build(scene, { night: !!opts.night, park: opts.park, fill: opts.fill, homeColor: opts.homeColor, awayColor: opts.awayColor });
+    const stadium = Stadium.build(scene, { retro: RETRO.on, night: !!opts.night, park: opts.park, fill: opts.fill, homeColor: opts.homeColor, awayColor: opts.awayColor });
 
     // ---- カメラ ----
     const cam = new B.FreeCamera("cam", V(0, 2.4, -5.6), scene);

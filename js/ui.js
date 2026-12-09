@@ -84,6 +84,7 @@
     G.log.unshift({ text: `${gameInfo.label} ${park ? park.name + " " : ""}${isDay ? "デーゲーム" : "ナイター"}`, kind: "info" });
     mode = setup.mode;
     show("game");
+    $("#game").classList.toggle("retro", RETRO_UI);
     if (view) { view.dispose(); view = null; }
     if (!window.__noBabylon && window.View3D) view = View3D.create($("#c3d"), { night: !isDay, park, fill: isDay ? 0.95 : 0.76, homeColor: teams.home.color, awayColor: teams.away.color });
     resizeOv();
@@ -252,9 +253,9 @@
     }
     // 打球中の選手名
     if (view) {
-      ctx.font = "bold 11px -apple-system, sans-serif"; ctx.textAlign = "center";
+      ctx.font = FONT(11); ctx.textAlign = "center";
       for (const l of view.nameLabels()) {
-        ctx.font = l.big ? "900 18px -apple-system, sans-serif" : "bold 11px -apple-system, sans-serif";
+        ctx.font = l.big ? FONT(18, 900) : FONT(11);
         ctx.lineWidth = l.big ? 4 : 3; ctx.strokeStyle = "rgba(0,0,0,.75)"; ctx.strokeText(l.text, l.x, l.y);
         ctx.fillStyle = l.side === "def" ? "#ffffff" : l.side === "out" ? "#ff5252" : l.side === "safe" ? "#69f0ae" : "#ffd34d"; ctx.fillText(l.text, l.x, l.y);
       }
@@ -265,6 +266,9 @@
     requestAnimationFrame(drawOverlay);
   }
   requestAnimationFrame(drawOverlay);
+  // ファミコン風の表示（ドット文字）
+  const RETRO_UI = true;
+  function FONT(px, w) { return RETRO_UI ? `${px + 2}px "DotGothic16", monospace` : `${w || "bold"} ${px}px -apple-system, sans-serif`; }
   function drawMini(ctx, ms) {
     const B45 = 19.4;
     const W = ctx.canvas.clientWidth || ctx.canvas.width;
@@ -284,9 +288,9 @@
     // OUT ランプ
     const outs = Math.min(3, (ui.outs0 || 0) + ms.outs);
     const ox = cx - 31, oy = cy + S * 0.72 + 6;
-    ctx.fillStyle = "rgba(10,12,16,.85)"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(ox, oy, 62, 16, 8) : ctx.rect(ox, oy, 62, 16); ctx.fill();
-    ctx.font = "bold 10px -apple-system, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = "#ffffff"; ctx.fillText("OUT", ox + 6, oy + 12);
-    for (let i = 0; i < 2; i++) { ctx.fillStyle = i < outs ? "#ff3b3b" : "#555b63"; ctx.beginPath(); ctx.arc(ox + 36 + i * 11, oy + 8, 4, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = "#000"; ctx.fillRect(ox, oy, 62, 16); if (RETRO_UI) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.strokeRect(ox, oy, 62, 16); }
+    ctx.font = FONT(10); ctx.textAlign = "left"; ctx.fillStyle = "#ffffff"; ctx.fillText("OUT", ox + 6, oy + 12);
+    for (let i = 0; i < 2; i++) { ctx.fillStyle = i < outs ? "#f83800" : "#555b63"; if (RETRO_UI) ctx.fillRect(ox + 32 + i * 11, oy + 4, 8, 8); else { ctx.beginPath(); ctx.arc(ox + 36 + i * 11, oy + 8, 4, 0, Math.PI * 2); ctx.fill(); } }
     ctx.restore();
   }
 

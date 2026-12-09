@@ -8,6 +8,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BASEBALL 9">
 <meta name="theme-color" content="#0d1b2a">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
@@ -172,6 +174,33 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0 1
 th, td { padding: 5px 3px; text-align: center; border-bottom: 1px solid #1f3349; }
 th { color: var(--dim); font-weight: 400; }
 td.n { text-align: left; white-space: nowrap; }
+
+/* ---- ファミコン（ファミスタ）風の表示：ドット文字、角ばった枠、黒地に白い縁、影やグラデーションなし ---- */
+#game.retro, #game.retro button, #game.retro #msg { font-family: "DotGothic16", "Osaka-Mono", monospace !important; font-weight: 400 !important; -webkit-font-smoothing: none; }
+#game.retro #sbox { filter: none; gap: 0; }
+#game.retro .sbRow { background: #000; color: #fff; border: 2px solid #fff; border-right: 0; border-radius: 0; height: 22px; margin-bottom: -2px; font-size: 15px; }
+#game.retro .sbRow .arw { color: #f8b800; }
+#game.retro .sbR { background: #000; border: 2px solid #fff; border-radius: 0; }
+#game.retro .sbBases i { background: #444; transform: none; width: 8px; height: 8px; }
+#game.retro .sbBases i.on { background: #f8b800; }
+#game.retro .sbBso { font-size: 16px; }
+#game.retro .sbBso small { font-weight: 400; color: #bcbcbc; }
+#game.retro .sbBso .g { color: #58d854; } #game.retro .sbBso .y { color: #f8b800; } #game.retro .sbBso .r { color: #f83800; }
+#game.retro #pmenu .ring { border-radius: 0; border: 4px solid #000; outline: 2px solid #fff; transform: rotate(45deg); }
+#game.retro #pmenu button { box-shadow: none; border-radius: 0; color: #fff; background: #000; border: 3px solid #fff; font-size: 15px; }
+#game.retro #pmenu .opt { background: #000; }
+#game.retro #pmenu .ctr { border-radius: 0; background: #0000bc; width: 96px; height: 96px; }
+#game.retro #pmenu .ctr::before, #game.retro #pmenu .ctr::after { display: none; }
+#game.retro #pmenu button.sel { outline: 3px solid #f8b800; outline-offset: 0; }
+#game.retro .pg i { border-radius: 0; background: #444; } #game.retro .pg i.on { background: #f83800; }
+#game.retro .fab2, #game.retro #pchip { border-radius: 0; background: #000; color: #fff; border: 2px solid #fff; box-shadow: none; }
+#game.retro .fab { border-radius: 0; background: #000; box-shadow: none; }
+#game.retro .fab.sel { background: #f83800; border-color: #f8b800; }
+#game.retro #reqBtn { border-radius: 0; background: #000; }
+#game.retro #info, #game.retro #info2 { border-radius: 0; background: #000; border: 2px solid #fff; }
+#game.retro #msg { text-shadow: 2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000; letter-spacing: 1px; }
+#game.retro #msg.big { color: #f8b800; }
+#game.retro .rk { border-radius: 0 !important; }
 </style>
 </head>
 <body>
