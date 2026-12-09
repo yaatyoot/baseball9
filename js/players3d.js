@@ -701,7 +701,7 @@
     }
     const BROW = { x: 0.036, y: 1.7, z: 0.148 }, CAP = { y: 1.7, z: 0.035 }, FIST = { mid: 0.5, fing: 1.5, th: 0.6 };
     const DECAL = { backY: 1.2, backZ: -0.115, frontY: 1.25, frontZ: 0.165 };
-    return { make: o => (BODY3 ? make3(o) : BODY2 ? make2(o) : make(o)) };
+    return { make: o => (BODY3 ? make3(o) : BODY2 ? make2(o) : make(o)), uniformOf };
   }
 
   root.PlayerModel = { create, uniformOf, faceOf, setFace, FACE_NAMES, HAIR_NAMES, BEARD_NAMES, UNIFORMS };

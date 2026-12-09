@@ -42,7 +42,7 @@
 
   // ---- 打球の軌道（空気抵抗・バウンド・転がり・フェンス） ----
   // 調整値（打球の回転と揚力を入れて滞空時間が実際に近くなったので、外野手の出足・走者の判断・クッションの時間を合わせ直した）
-  const C = { drag: 0.007, lift: 0.0174, spinK: 1, side: 0.02, spin0: 300, spinLa: 10, spinSl: 120, ofReact: 1.5, ofV: 6.6, xbMargin: 0.3, caromR: 0.7, caromC: 0.3 };
+  const C = { drag: 0.007, lift: 0.0174, spinK: 1, side: 0.02, spin0: 300, spinLa: 10, spinSl: 120, ofReact: 1.5, ofV: 6.6, xbMargin: 0.3, caromR: 0.7, caromC: 0.3, runV: 7.1 };
   // 打球の回転（rpm）：上がる打球ほど強いバックスピン、ゴロはトップスピン
   const spinOf = la => la >= 4 ? Math.min(3000, C.spin0 + Math.max(0, la - C.spinLa) * C.spinSl) : -600 - (4 - la) * 60;
   // 揚力係数（Sawicki らの近似）：S = 回転の周速 ÷ 球速
@@ -134,7 +134,7 @@
         k, home: pos, field, ctch, arm, name: p.name || "",
         v: k === "P" ? 6.9 : k === "C" ? 6.5 + speed * 0.018 : (OFS.includes(k) ? C.ofV : 6.3) + speed * 0.026,
         ts: k === "P" ? 32 : 25.5 + arm * 0.16,
-        transfer: 0.95 - field * 0.0042,
+        transfer: 0.78 - field * 0.0036,   // 捕ってから投げるまで（守備50で約0.6秒）
         reactG: k === "P" ? 0.45 : k === "C" ? 0.3 : 0.2 + (100 - field) * 0.0018,
         vG: k === "P" ? 4.0 : 3.0 + speed * 0.012 + field * 0.014,
         reactA: OFS.includes(k) ? C.ofReact + (100 - field) * 0.0022 : 0.22 + (100 - field) * 0.0016,
@@ -162,7 +162,7 @@
     const fPos = k => { const lk = lastKey(F[k]); return [lk[1], lk[2]]; };
 
     // 走者
-    const rv = p => 6.85 + (p.speed != null ? p.speed : 50) * 0.024;
+    const rv = p => C.runV + (p.speed != null ? p.speed : 50) * 0.024;
     const along = (b, s) => { const a = BASE[b], c = BASE[b + 1]; const q = s / BD; return [a[0] + (c[0] - a[0]) * q, a[1] + (c[1] - a[1]) * q]; };
     const run = [];
     const bt = inp.batter;
@@ -624,7 +624,7 @@
       let carom = 0;
       if (!infieldPlay && (fl.wall || poss.how === "stop")) carom = rnd() * C.caromR + (Math.abs(angOf(P0[0], P0[1])) > 0.6 ? C.caromC : 0);
       const tf = posT + bobble + carom;
-      const tRel = tf + fch.transfer + (poss.how === "dive" ? 0.45 : 0) + (OFS.includes(ch) ? 0.15 : 0);
+      const tRel = tf + fch.transfer + (poss.how === "dive" ? 0.4 : 0) + (OFS.includes(ch) ? 0.1 : 0);
       fHold(ch, tf);
       const arrive = (r, B) => rArrive(r, st[r.key].t, st[r.key].s, B);
       const tbTo = B => {

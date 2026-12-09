@@ -143,14 +143,18 @@ void main(void) {
     // ---- 選手 ----
     let pitcher = null, batter = null, bat = null, batTrail = null, handBall = null, dbgPitchPose = null, dbgK = null, pitchPoseToken = 0;
     let fielders = {}; let runners = [];
-    let offUni = "#9aa4b5", offCap = "#333";
+    let offUni = "#9aa4b5", offCap = "#333", defTeam = null, defHome = false;
+    // 打ったあとの画面（ファミスタ風の2D）
+    const USE_2D = true;
+    const field2d = USE_2D && root.Field2D && canvas.parentElement ? Field2D.create(canvas.parentElement) : null;
+    const park2d = (() => { const pk = opts.park || (root.PlaySim && PlaySim.PARKS.generic); return pk && root.PlaySim && PlaySim.makeFence ? { key: pk.key, fenceDist: PlaySim.makeFence(pk), fenceH: pk.fenceH } : null; })();
     const disposePerson = p => { if (p) p.root.dispose(false, false); };
     const HOME_UNI = "#f2f2ee", AWAY_UNI = "#9aa4b5";
 
     // def/off: { team, home(bool), players: { P, C, 1B, ... } }
     let offTeam = null, offHome = false, batterPlayer = null, bullpenGuys = [];
     function setTeams(def, off) {
-      offTeam = off.team; offHome = off.home;
+      offTeam = off.team; offHome = off.home; defTeam = def.team; defHome = def.home;
       for (const k in fielders) disposePerson(fielders[k]);
       fielders = {};
       for (const [k, [x, z]] of Object.entries(FIELD_HOME)) {
@@ -644,6 +648,15 @@ void main(void) {
     async function playPlay(pl, opt) {
       opt = opt || {};
       const A = pl.anim;
+      if (field2d && park2d) {
+        // ファミスタ風の2D：本塁側の斜め上から球場全体を映し、ドット絵の選手を動かす
+        flying = true; batter.root.setEnabled(false); callMarks = [];
+        const uf = (team, home) => { const u = model.uniformOf(team, home); return { cap: u.cap, body: u.body, pants: u.pants, sock: u.sock }; };
+        await field2d.play(pl, { park: park2d, night: !!opts.night, defU: uf(defTeam, defHome), offU: uf(offTeam, offHome) }, opt);
+        field2d.hide();
+        resetFielders(); batter.root.setEnabled(true); layoutBatter(); flying = false; battingCam(true);
+        return;
+      }
       flying = true; clearThrowLines(); clearRunners(); callMarks = [];
       const hr = A.hr;
       batter.root.setEnabled(false);
@@ -750,6 +763,7 @@ void main(void) {
       return { left: Math.min(a.x, b.x), right: Math.max(a.x, b.x), top: Math.min(a.y, b.y), bottom: Math.max(a.y, b.y) };
     }
     function nameLabels() {
+      if (field2d && field2d.canvas.style.display !== "none") return [];   // 2Dの画面では名前を出さない
       if (camMode === "bat") return [];
       const out = [];
       for (const f of Object.values(fielders)) if (f.name) { const p = project(f.root.position.x, 2.1, f.root.position.z); if (!p.behind) out.push({ text: enName(f.en) || f.name, x: p.x, y: p.y, side: "def" }); }
