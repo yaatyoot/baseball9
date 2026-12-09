@@ -7,13 +7,14 @@
      sp,ch,hd  背骨・胸・頭 [x前屈, yひねり, z横倒し]
      shR,shL 肩 [x前後に振る（マイナスで前へ上げる）, yひねり, z横に開く]
      elR,elL ひじ（マイナスで曲げる）  hnR,hnL 手首 [x,y,z]
-     thR,thL 太もも [x前後（マイナスで前へ上げる）, z横に開く]  knR,knL ひざ（プラスで曲げる）  ftR,ftL 足首
+     hr      腰のひねり（上半身ごと回り、足先は残る）
+     thR,thL 太もも [x前後（マイナスで前へ上げる）, z横に開く, yひざの向き]  knR,knL ひざ（プラスで曲げる）  ftR,ftL 足首
 */
 (function (root) {
   "use strict";
   const KEYS3 = ["sp", "ch", "hd", "shR", "shL", "hnR", "hnL"];
   const KEYS2 = ["thR", "thL"];
-  const KEYS1 = ["ry", "hy", "hx", "hz", "wd", "elR", "elL", "knR", "knL", "ftR", "ftL"];
+  const KEYS1 = ["ry", "hr", "hy", "hx", "hz", "wd", "elR", "elL", "knR", "knL", "ftR", "ftL"];
   const z3 = [0, 0, 0];
   // 左右反転：R と L を入れ替え、ひねり（y）と横倒し（z）、左右のずれ（hx）、向き（ry）の符号を変える
   function mirror(p) {
@@ -21,8 +22,8 @@
     const sw = k => k.endsWith("R") ? k.slice(0, -1) + "L" : k.endsWith("L") ? k.slice(0, -1) + "R" : k;
     for (const k in p) {
       const v = p[k], k2 = sw(k);
-      if (Array.isArray(v)) o[k2] = v.length === 3 ? [v[0], -v[1], -v[2]] : [v[0], -v[1]];
-      else o[k2] = (k === "ry" || k === "hx") ? -v : v;
+      if (Array.isArray(v)) o[k2] = (k === "thR" || k === "thL") ? [v[0], -v[1], -(v[2] || 0)] : v.length === 3 ? [v[0], -v[1], -v[2]] : [v[0], -v[1]];
+      else o[k2] = (k === "ry" || k === "hx" || k === "hr") ? -v : v;
     }
     return o;
   }
@@ -30,7 +31,7 @@
   function lerp(a, b, t) {
     const o = {};
     for (const k of KEYS3) { const x = get3(a, k), y = get3(b, k); o[k] = [x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t]; }
-    for (const k of KEYS2) { const x = a[k] || [0, 0], y = b[k] || [0, 0]; o[k] = [x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t]; }
+    for (const k of KEYS2) { const x = a[k] || [0, 0, 0], y = b[k] || [0, 0, 0]; o[k] = [x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, (x[2] || 0) + ((y[2] || 0) - (x[2] || 0)) * t]; }
     for (const k of KEYS1) { const x = a[k] || 0, y = b[k] || 0; o[k] = x + (y - x) * t; }
     return o;
   }
@@ -67,7 +68,10 @@
     set3(R.el, [p.elR || 0, 0, 0]); set3(L.el, [p.elL || 0, 0, 0]);
     set3(R.hand, get3(p, "hnR")); set3(L.hand, get3(p, "hnL"));
     const [LL, RL] = person.legs;
-    const th = (leg, v) => set3(leg.thigh, [v ? v[0] : 0, 0, v ? v[1] : 0]);
+    // 腰（hr）だけ回し、太ももは逆に回して足先を残す（thX[2] でひざを内へ向ける）
+    const hr = p.hr || 0;
+    person.hips.rotationQuaternion = null; person.hips.rotation.set(0, hr, 0);
+    const th = (leg, v) => set3(leg.thigh, [v ? v[0] : 0, -hr + (v && v[2] ? v[2] : 0), v ? v[1] : 0]);
     // 足幅（wd：0で基準、1で倍）
     const hx = person.hipX || 0.09, w = 1 + (p.wd || 0);
     LL.thigh.position.x = -hx * w; RL.thigh.position.x = hx * w;
@@ -78,17 +82,18 @@
   }
   // ---- 打者（右打ち。左は反転）：基準の向きは本塁の方。-x が投手側、+x が捕手側 ----
   const BAT = {
-    stance: { wd: 0.75, hy: -0.07, sp: [0.28, 0.05, 0], hd: [0.05, -1.2, 0], thR: [-0.25, 0], knR: 0.5, thL: [-0.25, 0], knL: 0.5 },
-    load: { hx: 0.05, wd: 0.55, hy: -0.06, sp: [0.28, 0.28, 0], ch: [0, 0.08, 0], hd: [0.05, -1.4, 0], thR: [-0.25, 0.05], knR: 0.55, thL: [-0.75, 0.1], knL: 1.15, ftL: 0.3 },
-    stride: { hx: -0.1, wd: 1.25, hy: -0.1, sp: [0.3, 0.3, 0], ch: [0, 0.08, 0], hd: [0.05, -1.45, 0], thR: [-0.2, 0.05], knR: 0.55, thL: [-0.2, -0.12], knL: 0.4 },
-    // スイング：腰が先に回り（肩は閉じたまま）、後ろひざを送り、前足で止めて、肩・腕・バットの順に回る
-    launch: { ry: -0.35, hx: -0.12, wd: 1.25, hy: -0.11, sp: [0.3, 0.35, 0], ch: [0, 0.05, 0], hd: [0.1, -0.85, 0], thR: [-0.2, 0.12], knR: 0.7, ftR: -0.3, thL: [-0.1, -0.13], knL: 0.25 },
-    preContact: { ry: -0.75, hx: -0.13, wd: 1.25, hy: -0.11, sp: [0.32, 0.1, 0.05], hd: [0.3, 0.3, 0], thR: [-0.18, 0.15], knR: 0.8, ftR: -0.55, thL: [0, -0.14], knL: 0.1 },
-    contact: { ry: -1.0, hx: -0.14, wd: 1.25, hy: -0.11, sp: [0.32, -0.15, 0.1], ch: [0, -0.08, 0], hd: [0.4, 1.0, 0], thR: [-0.15, 0.18], knR: 0.85, ftR: -0.75, thL: [0.04, -0.14], knL: 0.04 },
-    extend: { ry: -1.25, hx: -0.15, wd: 1.25, hy: -0.1, sp: [0.28, -0.35, 0.08], ch: [0, -0.15, 0], hd: [0.35, 1.05, 0], thR: [-0.25, 0.2], knR: 0.9, ftR: -0.95, thL: [0.05, -0.14], knL: 0.05 },
-    finish: { ry: -1.55, hx: -0.15, wd: 1.22, hy: -0.08, sp: [0.1, -0.55, 0.05], ch: [0, -0.3, 0], hd: [0.1, 0.95, 0], thR: [-0.35, 0.22], knR: 1.0, ftR: -1.15, thL: [0.05, -0.14], knL: 0.05 },
+    // 足は肩幅より少し広く、太ももを外へ開いて足を置く（腰の付け根は広げない＝がに股にならない）
+    stance: { wd: 0.15, hy: -0.07, sp: [0.28, 0.05, 0], hd: [0.05, -1.2, 0], thR: [-0.25, 0.16], knR: 0.5, thL: [-0.25, -0.16], knL: 0.5 },
+    load: { hx: 0.05, wd: 0.1, hy: -0.06, hr: 0.12, sp: [0.28, 0.2, 0], ch: [0, 0.08, 0], hd: [0.05, -1.4, 0], thR: [-0.25, 0.14], knR: 0.55, thL: [-0.75, 0.0], knL: 1.15, ftL: 0.3 },
+    stride: { hx: -0.1, wd: 0.15, hy: -0.1, hr: 0.1, sp: [0.3, 0.2, 0], ch: [0, 0.08, 0], hd: [0.05, -1.45, 0], thR: [-0.2, 0.2], knR: 0.55, thL: [-0.2, -0.3], knL: 0.4 },
+    // スイング：足は踏ん張ったまま、腰→肩の順に回す（体ごとは回さない）。後ろひざは内へ入れてかかとを返す
+    launch: { hx: -0.12, wd: 0.15, hy: -0.11, hr: -0.25, sp: [0.3, 0.3, 0], ch: [0, 0.05, 0], hd: [0.1, -1.1, 0], thR: [-0.2, 0.2, 0.15], knR: 0.7, ftR: -0.3, thL: [-0.1, -0.3], knL: 0.25 },
+    preContact: { hx: -0.13, wd: 0.15, hy: -0.11, hr: -0.55, sp: [0.32, -0.05, 0.05], hd: [0.3, 0.4, 0], thR: [-0.2, 0.18, 0.3], knR: 0.8, ftR: -0.55, thL: [0, -0.28], knL: 0.1 },
+    contact: { hx: -0.14, wd: 0.15, hy: -0.11, hr: -0.75, sp: [0.32, -0.45, 0.1], ch: [0, -0.12, 0], hd: [0.4, 1.1, 0], thR: [-0.15, 0.16, 0.45], knR: 0.85, ftR: -0.75, thL: [0.04, -0.28], knL: 0.04 },
+    extend: { hx: -0.15, wd: 0.15, hy: -0.1, hr: -0.85, sp: [0.28, -0.7, 0.08], ch: [0, -0.2, 0], hd: [0.35, 1.3, 0], thR: [-0.25, 0.15, 0.55], knR: 0.9, ftR: -0.95, thL: [0.05, -0.28], knL: 0.05 },
+    finish: { hx: -0.15, wd: 0.15, hy: -0.08, hr: -0.95, sp: [0.1, -1.0, 0.05], ch: [0, -0.35, 0], hd: [0.1, 1.4, 0], thR: [-0.35, 0.12, 0.6], knR: 1.0, ftR: -1.15, thL: [0.05, -0.28], knL: 0.05 },
     // 振り終わり：バットを下ろし、体を戻しながら構え直す
-    relax: { ry: -0.6, hx: -0.05, wd: 1.0, hy: -0.04, sp: [0.15, 0.1, 0], hd: [0, -0.6, 0], thR: [-0.15, 0.05], knR: 0.3, thL: [-0.15, -0.05], knL: 0.3 },
+    relax: { hx: -0.05, wd: 0.1, hy: -0.04, hr: -0.3, sp: [0.15, -0.1, 0], hd: [0, -0.8, 0], thR: [-0.15, 0.15], knR: 0.3, thL: [-0.15, -0.15], knL: 0.3 },
   };
   // ---- 投手（右投げ。左は反転）：基準の向きは本塁の方。+z が本塁側 ----
   const PITCH = {
