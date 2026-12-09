@@ -253,46 +253,70 @@ void main(void) {
     let batAim = null;   // 今の投球の到達点（芯をここに合わせる）
     const BAT_S = 1.1, BAT_W = 1.6;  // ファミスタ風：長さ1.1倍・太さ1.6倍の大きなバット
     const SWEET = 0.66 * BAT_S;  // グリップから芯までの距離（m）
+    // スイングの軌道（時刻 r と、打者の立ち位置から見た手元の位置 k・バットの向き d）。右打ち：+x が本塁、+z が投手、-z が捕手
+    // 0 トップ → 0.2 ヘッドを残して手元が先に出る（バットは寝て捕手を向く）→ 0.35 ヘッドが回り始める → 0.5 インパクト
+    // → 0.65 両腕を投手の方へ伸ばす → 0.8 手首を返す → 1 前の肩の上で振り切る → 1.35 その形で止まる → 1.65 バットを下ろす → 2 構えに戻る
+    const STANCE_KEY = px => ({ k: V(px * 0.16, 1.38, -0.2), d: V(-px * 0.15, 1, -0.45) });
+    const TOP_KEY = px => ({ k: V(px * 0.12, 1.41, -0.32), d: V(-px * 0.15, 0.8, -0.75) });
     function batKeys() {
       const px = batterLeft ? -1 : 1;
+      const st = STANCE_KEY(px), top = TOP_KEY(px);
       const ks = [
-        { k: V(px * 0.16, 1.38, -0.2), d: V(-px * 0.15, 1, -0.45) },    // 構え：後ろの肩の前でバットを立てる
-        { k: V(px * 0.2, 1.2, -0.05), d: V(px * 0.25, 0.35, -1) },      // 振り出し：グリップから出てヘッドが残る
-        { k: V(px * 0.3, 1.02, 0.28), d: V(px * 1, -0.08, 0.12) },      // インパクト：本塁の上で水平
-        { k: V(px * 0.12, 1.2, 0.42), d: V(-px * 0.1, 0.2, 1) },        // 振り抜き：投手の方へ
-        { k: V(-px * 0.08, 1.45, 0.18), d: V(-px * 0.6, -0.35, -0.7) }, // フォロースルー：前の肩の上から背中へ
+        { r: 0, k: B.Vector3.Lerp(st.k, top.k, batLoad), d: B.Vector3.Lerp(st.d, top.d, batLoad) },
+        { r: 0.2, k: V(px * 0.14, 1.08, -0.06), d: V(px * 0.05, 0.3, -1) },
+        { r: 0.35, k: V(px * 0.24, 0.99, 0.14), d: V(px * 0.8, 0.05, -0.6) },
+        { r: 0.5, k: V(px * 0.3, 1.0, 0.28), d: V(px * 1, -0.08, 0.12) },
+        { r: 0.65, k: V(px * 0.2, 1.02, 0.46), d: V(px * 0.3, 0.05, 0.95) },
+        { r: 0.8, k: V(-px * 0.02, 1.2, 0.36), d: V(-px * 0.7, 0.25, 0.65) },
+        { r: 1, k: V(-px * 0.12, 1.46, 0.06), d: V(-px * 0.35, -0.45, -0.82) },
+        { r: 1.35, k: V(-px * 0.12, 1.44, 0.06), d: V(-px * 0.3, -0.5, -0.8) },
+        { r: 1.65, k: V(px * 0.06, 1.0, 0.18), d: V(px * 0.55, -0.7, 0.35) },
+        { r: 2, k: st.k, d: st.d },
       ];
       // 体の大きさ（2〜3頭身なら肩が低く腕が短い）に合わせて手元の位置を縮める
       const bk = batter && batter.bodyK;
-      if (bk) for (let i = 0; i < ks.length; i++) ks[i] = { k: V(ks[i].k.x * bk.a, ks[i].k.y * bk.y, ks[i].k.z * bk.a), d: ks[i].d };
-      if (batLoad) ks[0] = { k: ks[0].k.add(V(px * -0.04, 0.03, -0.12).scale(batLoad)), d: ks[0].d.add(V(0, 0, -0.25).scale(batLoad)) };   // トップ：手を捕手側へ引き、バットを寝かせる
+      if (bk) for (const q of ks) q.k = V(q.k.x * bk.a, q.k.y * bk.y, q.k.z * bk.a);
       if (batAim && batter) {
         // インパクト：バットの芯が球の通る位置に来るよう、手元の位置を逆算する（低めはヘッドを下げる）
         const tilt = clamp((1.0 - batAim.y) * 0.9, -0.25, 0.6);
         const d = V(px, -tilt, 0.12).normalize();
         const ball = V(batAim.x, batAim.y, 0.25);
         const hands = ball.subtract(d.scale(SWEET)).subtract(batter.root.position);
-        ks[2] = { k: hands, d };
-        ks[1] = { k: B.Vector3.Lerp(ks[0].k, hands, 0.55), d: V(px * 0.25, 0.35 - tilt * 0.5, -1) };
+        ks[3].k = hands; ks[3].d = d;
+        ks[2].k = B.Vector3.Lerp(ks[2].k, hands, 0.5); ks[2].d = V(px * 0.8, -tilt * 0.6, -0.6);
       }
       return ks;
     }
     const BUNT_KEY = px => ({ k: V(px * 0.38, 1.12, 0.32), d: V(px * 1, 0.25, 0.05) });
     let batMode = "swing", buntK = 0;
+    // 手元はなめらかな曲線（Catmull-Rom）、バットの向きは回転の補間
+    const cr = (p0, p1, p2, p3, t) => {
+      const t2 = t * t, t3 = t2 * t;
+      return p1.scale(2).add(p2.subtract(p0).scale(t)).add(p0.scale(2).subtract(p1.scale(5)).add(p2.scale(4)).subtract(p3).scale(t2)).add(p1.scale(3).subtract(p0).subtract(p2.scale(3)).add(p3).scale(t3)).scale(0.5);
+    };
     function setBatPose(r, lift) {
       if (!bat || !batter) return;
       bat.mesh.parent = null;
-      const ks = batKeys();
-      const x = clamp(r, 0, 1) * (ks.length - 1), i = Math.min(ks.length - 2, Math.floor(x)), f = x - i;
-      let A = ks[i], Bk = ks[i + 1], ff = f;
-      if (batMode === "bunt") { A = ks[0]; Bk = BUNT_KEY(batterLeft ? -1 : 1); ff = buntK; }
-      const pos = B.Vector3.Lerp(A.k, Bk.k, ff);
-      if (lift) pos.y += lift * Math.sin(r * Math.PI) * 0.12;
+      let pos, qd;
+      if (batMode === "bunt") {
+        const px = batterLeft ? -1 : 1, A = STANCE_KEY(px), Bk = BUNT_KEY(px);
+        const bk = batter.bodyK || { a: 1, y: 1 }, sc = v => V(v.x * bk.a, v.y * bk.y, v.z * bk.a);
+        pos = B.Vector3.Lerp(sc(A.k), sc(Bk.k), buntK);
+        const qa = Q.Identity(), qb = Q.Identity();
+        Q.FromUnitVectorsToRef(V(0, 1, 0), A.d.normalizeToNew(), qa); Q.FromUnitVectorsToRef(V(0, 1, 0), Bk.d.normalizeToNew(), qb);
+        qd = Q.Slerp(qa, qb, buntK);
+      } else {
+        const ks = batKeys(); r = clamp(r, 0, 2);
+        let i = 0; while (i < ks.length - 2 && r > ks[i + 1].r) i++;
+        const A = ks[i], Bk = ks[i + 1], f = clamp((r - A.r) / (Bk.r - A.r), 0, 1);
+        pos = cr(ks[Math.max(0, i - 1)].k, A.k, Bk.k, ks[Math.min(ks.length - 1, i + 2)].k, f);
+        if (lift && r <= 1) pos.y += lift * Math.sin(r * Math.PI) * 0.12;
+        const qa = Q.Identity(), qb = Q.Identity();
+        Q.FromUnitVectorsToRef(V(0, 1, 0), A.d.normalizeToNew(), qa); Q.FromUnitVectorsToRef(V(0, 1, 0), Bk.d.normalizeToNew(), qb);
+        qd = Q.Slerp(qa, qb, f);
+      }
       bat.mesh.position = batter.root.position.add(pos);
-      const qa = Q.Identity(), qb = Q.Identity();
-      Q.FromUnitVectorsToRef(V(0, 1, 0), A.d.normalizeToNew(), qa);
-      Q.FromUnitVectorsToRef(V(0, 1, 0), Bk.d.normalizeToNew(), qb);
-      bat.mesh.rotationQuaternion = Q.Slerp(qa, qb, ff);
+      bat.mesh.rotationQuaternion = qd;
     }
     const GRIP_LOW = 0.05, GRIP_HIGH = 0.135, PALM = 0.05;
     function solveArm(person, arm, targetW, pole) {
@@ -440,27 +464,29 @@ void main(void) {
 
     // ---- スイング：足を上げる→踏み込み→腰の回転→フォロースルー ----
     // タップした瞬間がほぼインパクト：振り出しは素早く（約60ms）、そのあと振り抜く
+    const swingBody = () => { const P = Poses.BAT; return [[0, P.stride], [0.2, P.launch], [0.35, P.preContact], [0.5, P.contact], [0.65, P.extend], [1, P.finish], [1.35, P.finish], [1.65, P.relax], [2, P.stance]]; };
     function swing(kind, opt) {
       opt = opt || {};
       if (!batter || !bat) return Promise.resolve();
       const s = batterLeft ? -1 : 1;
       if (batTrail) { batTrail.dispose(); batTrail = null; }
       if (B.TrailMesh) { batTrail = new B.TrailMesh("batTrail", bat.tip, scene, 0.05, 22, true); batTrail.material = mat("#ffffff", { emissive: "#ffffff", alpha: 0.3 }); }
-      batMode = "swing"; swinging = true; batterPrepToken++; batLoad = 0;
+      batMode = "swing"; swinging = true; batterPrepToken++; batLoad = 1;   // トップの形から振り出す
       const lift = kind === "upper" ? -0.6 : kind === "down" ? 0.6 : 0;
-      const sx0 = batter.spine.rotation.x;
-      const frontLeg = batter.legs[batterLeft ? 1 : 0], backLeg = batter.legs[batterLeft ? 0 : 1];
-      const K0 = opt.atImpact ? 0.08 : 0;
-      return anim(opt.atImpact ? 300 : 360, k0 => {
-        const k = K0 + (1 - K0) * k0;
-        const r = k < 0.1 ? 0.5 * (k / 0.1) : 0.5 + 0.5 * ease((k - 0.1) / 0.9);
-        // 体：踏み出した形→インパクト（腰が先に開き、前足で止め、後ろ足のかかとを返す）→フォロースルー
-        const P = Poses.BAT;
-        batterPose(Poses.sample([[0, P.stride], [0.5, P.contact], [1, P.finish]], r));
+      // 時間の割り当て：タップから約70msでインパクト、約0.3秒で振り切り、少し止まってから構えに戻る（全体約1.5秒）
+      const D1 = 300, D2 = 1200;
+      const k0 = opt.atImpact ? 0.16 : 0;
+      const BODY = swingBody();
+      return anim(D1, k => {
+        const kk = k0 + (1 - k0) * k;
+        // 0..0.23 で r=0→0.5（速く）、そのあと 0.5→1（だんだん遅く）
+        const r = kk < 0.23 ? 0.5 * Math.pow(kk / 0.23, 1.4) : 0.5 + 0.5 * (1 - Math.pow(1 - (kk - 0.23) / 0.77, 2.2));
+        batterPose(Poses.sample(BODY, r));
         setBatPose(r, lift);
       }, false).then(() => {
         setTimeout(() => { if (batTrail) { batTrail.dispose(); batTrail = null; } }, 200);
-        return wait(650);
+        if (!batter || !batter.root.isEnabled()) return;
+        return anim(D2, k => { if (!batter.root.isEnabled()) return; const r = 1 + k; batterPose(Poses.sample(BODY, r)); setBatPose(r); }, false);
       }).then(() => { swinging = false; layoutBatter(); });
     }
 
@@ -726,10 +752,10 @@ void main(void) {
       resize: onResize, isFlying: () => flying,
       squareBunt,
       debugPitch(k) { dbgK = k; },
-      debugAim(x, y, r) { const e = zoneToWorld(x, y); batAim = { x: e.x, y: e.y }; ball.isVisible = true; ball.position.set(e.x, e.y, 0.25); const P = Poses.BAT; batterPose(Poses.sample([[0, P.stride], [0.5, P.contact], [1, P.finish]], r)); setBatPose(r); },
+      debugAim(x, y, r) { const e = zoneToWorld(x, y); batAim = { x: e.x, y: e.y }; ball.isVisible = true; ball.position.set(e.x, e.y, 0.25); batLoad = 1; batterPose(Poses.sample(swingBody(), r)); setBatPose(r); },
       debugStance(name) { batterPose(Poses.BAT[name]); batLoad = name === "load" || name === "stride" ? 1 : 0; setBatPose(0); },
       debugBunt() { squareBunt(); },
-      debugBat(r) { if (!batter || !bat) return; const P = Poses.BAT; batterPose(Poses.sample([[0, P.stride], [0.5, P.contact], [1, P.finish]], r)); setBatPose(r); },
+      debugBat(r) { if (!batter || !bat) return; batLoad = 1; batterPose(Poses.sample(swingBody(), r)); setBatPose(r); },
       debugGrip() { holdBat(); const wm = bat.mesh.computeWorldMatrix(true); const f = n => { n.computeWorldMatrix(true); const p = n.getAbsolutePosition(); return [p.x, p.y, p.z].map(v => +v.toFixed(3)); };
         const g = y => { const p = B.Vector3.TransformCoordinates(V(0, y, 0), wm); return [p.x, p.y, p.z].map(v => +v.toFixed(3)); };
         return { root: f(batter.root), hL: f(batter.arms[0].hand), hR: f(batter.arms[1].hand), eL: f(batter.arms[0].el), eR: f(batter.arms[1].el), low: g(GRIP_LOW), high: g(GRIP_HIGH), tip: g(0.85) }; },
