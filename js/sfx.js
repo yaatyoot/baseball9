@@ -10,6 +10,7 @@
     if (ctx) return ctx;
     const AC = root.AudioContext || root.webkitAudioContext;
     if (!AC) return null;
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { }
     ctx = new AC();
     master = ctx.createGain(); master.gain.value = 0.8; master.connect(ctx.destination);
     // 白いノイズと、少しこもったノイズ（歓声用）
@@ -23,11 +24,26 @@
     for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; b0 = 0.997 * b0 + w * 0.029; b1 = 0.985 * b1 + w * 0.032; b2 = 0.95 * b2 + w * 0.048; p[i] = (b0 + b1 + b2) * 3; }
     return ctx;
   }
-  // iPhone は画面に触れたときに音を有効にする必要がある
-  const unlock = () => { const c = init(); if (c && c.state === "suspended") c.resume(); };
-  ["pointerdown", "touchend", "click"].forEach(ev => root.addEventListener && root.addEventListener(ev, unlock, { passive: true }));
+  // iPhone：
+  //  ・画面に触れたその操作の中で音を有効にし、無音を一度鳴らす必要がある（ボタンが操作を止めても受け取れるよう、先に受け取る）
+  //  ・マナーモード（消音スイッチ）でも鳴るよう、音の種類を「再生」にする（Safari 16.4 以降）
+  //  ・審判の声（読み上げ）も最初の操作の中で一度呼んでおく
+  let unlocked = false;
+  function unlock() {
+    try { if (navigator.audioSession && navigator.audioSession.type !== "playback") navigator.audioSession.type = "playback"; } catch (e) { }
+    const c = init(); if (!c) return;
+    if (c.state !== "running") { try { c.resume(); } catch (e) { } }
+    if (!unlocked) {
+      unlocked = true;
+      try { const b = c.createBuffer(1, 1, 22050), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0); } catch (e) { }
+      try { if (root.speechSynthesis && root.SpeechSynthesisUtterance) { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; root.speechSynthesis.speak(u); } } catch (e) { }
+    }
+  }
+  ["touchstart", "touchend", "pointerdown", "mousedown", "click", "keydown"].forEach(ev => root.addEventListener && root.addEventListener(ev, unlock, { capture: true, passive: true }));
+  // 画面を切り替えて戻ってきたとき、止まった音を再開
+  if (root.document) root.document.addEventListener("visibilitychange", () => { if (!root.document.hidden && ctx && ctx.state !== "running") { try { ctx.resume(); } catch (e) { } } });
 
-  const ok = () => on && init() && ctx.state !== "closed";
+  const ok = () => { if (!on || !init() || ctx.state === "closed") return false; if (ctx.state !== "running") { try { ctx.resume(); } catch (e) { } } return true; };
   const T = () => ctx.currentTime;
   function env(g, t, a, peak, dcy, end) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(end || 0.0001, t + a + dcy); }
   function noise(t, dur, filters, peak, a, buf) {
@@ -112,9 +128,10 @@
   // 音でエラーが起きても試合は止めない
   const safe = {};
   for (const k in S) safe[k] = function () { try { return S[k].apply(null, arguments); } catch (e) { } };
-  const api = Object.assign({}, safe, {
-    get on() { return on; },
-    setOn(v) { on = !!v; try { localStorage.setItem("b9.sound", on ? "on" : "off"); } catch (e) { } if (!on && root.speechSynthesis) root.speechSynthesis.cancel(); if (on) unlock(); },
-  });
+  // 注意：Object.assign では get が値として写されるので、状態は defineProperty で読む
+  const api = Object.assign({}, safe);
+  Object.defineProperty(api, "on", { get: () => on });
+  Object.defineProperty(api, "state", { get: () => ctx ? ctx.state : "none" });
+  api.setOn = v => { on = !!v; try { localStorage.setItem("b9.sound", on ? "on" : "off"); } catch (e) { } if (!on && root.speechSynthesis) root.speechSynthesis.cancel(); if (on) { unlock(); S.click(); } };
   root.SFX = api;
 })(typeof window !== "undefined" ? window : this);
