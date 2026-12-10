@@ -780,7 +780,9 @@ void main(void) {
         const sh = arm.sh.getAbsolutePosition(), v = tgt.subtract(sh), reach = 0.62 * (p.bodyK ? p.bodyK.a : 1);
         if (v.length() > reach) v.scaleInPlace(reach / v.length());
         solveArm(p, arm, sh.add(v), V(side * 0.6, -1, 0.2));
-        o.hadBall = d < 0.9;
+        const had = d < 0.9;
+        if (had && !o.hadBall && window.SFX && !o.f._sfxT) { SFX.glove(); o.f._sfxT = 1; setTimeout(() => { o.f._sfxT = 0; }, 600); }   // 野手のグラブに収まる音
+        o.hadBall = had;
       } else if (d < 1.2 && bq[1] < 2.2 && o.hadBall) {
         // 捕ったあと：グラブを胸の前へ
         for (const n of [p.root, p.hips, p.spine, p.chest, arm.sh.parent, arm.sh]) n.computeWorldMatrix(true);

@@ -442,6 +442,7 @@
     const pt = G.preparePitch(sel);
     const windup = 950;
     const arrive = view ? view.throwPitch(pt, G.pitcher.throws, windup) : performance.now() + windup + pt.flight;
+    if (window.SFX) setTimeout(() => SFX.pitch(), Math.max(0, arrive - pt.flight - performance.now() - 60));
     startStealView(pt, windup);
     if (view && view.squareBunt && G.strategy === "bunt") setTimeout(() => { if (token === runToken) view.squareBunt(); }, windup * 0.4);
     if (!view) ui.ball2d = { pt, start: performance.now() + windup, flight: pt.flight };
@@ -466,6 +467,7 @@
       // バットが球に届く瞬間：球が本塁に来る時刻に合わせる（早すぎ・遅すぎのときはタップから決まった速さで振る）
       contactAt = clamp(arrive, sw.t + 40, sw.t + 260);
       if (view) view.swing(sw.type, { contactAt });
+      if (window.SFX) SFX.swing();
     }
     const now = performance.now();
     // 打球が飛び出すのは、球が本塁に来て、かつバットが届いてから
@@ -513,6 +515,7 @@
     const pt = G.preparePitch({ type: ui.pitchSel, tx: ui.aim.x, ty: ui.aim.y }, 1);
     const windup = 800;
     const arrive = view ? view.throwPitch(pt, G.pitcher.throws, windup) : performance.now() + windup + pt.flight;
+    if (window.SFX) setTimeout(() => SFX.pitch(), Math.max(0, arrive - pt.flight - performance.now() - 60));
     startStealView(pt, windup);
     if (view && view.squareBunt && G.strategy === "bunt") setTimeout(() => { if (token === runToken) view.squareBunt(); }, windup * 0.4);
     if (!view) ui.ball2d = { pt, start: performance.now() + windup, flight: pt.flight };
@@ -590,6 +593,7 @@
     $("#hint").textContent = "";
     if (view && view.managerAct) view.managerAct("time");
     flash("タイム", "", 900, true);
+    if (window.SFX) SFX.call("タイム");
     renderTimeBar();
     await new Promise(r => { resumeTime = r; });
     resumeTime = null;
@@ -634,6 +638,7 @@
     if (!s.applied) { view.stealCancel(res.call === "foul" ? "back" : "clear"); return; }
     await view.stealFinish();
     flash(s.out ? "アウト" : "セーフ", `${s.runner.name} ${s.from === 0 ? "二盗" : "三盗"}`, 1000, true);
+    if (window.SFX) SFX.call(s.out ? "アウト" : "セーフ");
     await sleep(1000);
     await maybeRequestSteal(res, before);
     view.stealClear();
@@ -662,6 +667,28 @@
     await sleep(1800);
   }
 
+  // ---- 効果音：一球の結果の音（ミット・打球音・審判の声・歓声） ----
+  function playPitchSounds(res, cpuBat) {
+    if (!window.SFX) return;
+    const X = SFX, b = res.batted;
+    if (res.call === "inplay") X.bat(b ? clamp((b.ev - 110) / 55, 0, 1) : 0.6);
+    else if (res.call === "foul") X.foul();
+    else if (res.call === "swstrike") { if (cpuBat) X.swing(); X.mitt(true); }
+    else if (res.call === "strike") X.mitt(true);
+    else if (res.call === "ball") X.mitt(false);
+    else if (res.call === "hbp") X.glove();
+    if (res.call === "strike" || res.call === "swstrike" || res.call === "foul" && res.paEnd) X.call(res.paEnd ? "ストライク、バッターアウト" : "ストライク");
+    else if (res.call === "ball" && res.paEnd) X.call("フォアボール");
+    else if (res.call === "hbp") X.call("デッドボール");
+    if (res.call === "inplay" && b) {
+      if (b.type === "hr") { setTimeout(() => X.cheer(1), 350); setTimeout(() => X.fanfare(), 1800); }
+      else if (b.hitBases > 0 && !b.out) setTimeout(() => X.cheer(0.35 + 0.15 * b.hitBases), 450);
+      else if (b.type === "air" && b.dist > 85) setTimeout(() => X.ooh(), 1100);
+    }
+  }
+  // ボタンを押した音
+  document.addEventListener("click", e => { if (window.SFX && e.target.closest && e.target.closest("button")) SFX.click(); }, true);
+
   // ---- 一球の結果：エンジンで決めて、3Dで見せる ----
   async function resolveAndShow(pt, swing, timing, cpuBat) {
     const hk = G.inning + "-" + G.half;
@@ -679,6 +706,7 @@
     ui.lastPitch = { x: pt.x, y: pt.y }; ui.lastPitchAt = performance.now();
     ui.lastSpeed = `${pt.speed}km`;
     const sub = `${pt.type} ${pt.speed}km`;
+    playPitchSounds(res, cpuBat);
     await showSteal(res, before);
     let main = { ball: "ボール", strike: "ストライク", swstrike: "空振り", foul: "ファウル", hbp: "死球", bunt: "バント" }[res.call] || "";
     if (timing != null && res.call === "swstrike" && Math.abs(timing) < 170) main += timing < -60 ? "（早い）" : timing > 60 ? "（遅い）" : "";
@@ -690,6 +718,11 @@
       if (res.batted.type === "hr") flash("HOME RUN!", res.batted.text.replace("ホームラン！", ""), 3200, true);
       ui.outs0 = res.before ? res.before.outs : G.outs;
       if (view && res.batted.anim) await view.playPlay(res.batted);
+      if (window.SFX) {
+        const b = res.batted;
+        if (b.type !== "hr" && b.out && b.type !== "foul") SFX.call("アウト");
+        if (b.type !== "hr" && G.side[0].runs + G.side[1].runs > runs0[0] + runs0[1]) SFX.fanfare();
+      }
       // リクエスト（ビデオ判定）
       const rq = await maybeRequest(res, before);
       if (rq) main = rq;
@@ -795,6 +828,7 @@
         <button class="pbtn ${st === "hitrun" ? "sel" : ""}" data-st="hitrun" ${G.bases[0] ? "" : "disabled"}>エンドラン</button></div>` : "";
     sheet(`<h3>メニュー</h3>${stBtns}
       <button class="li" id="mMode">${mode === "manual" ? "自動で進める（一球速報）" : "手動に戻す"}</button>
+      <button class="li" id="mSound">効果音：${window.SFX && SFX.on ? "ON（押すとOFF）" : "OFF（押すとON）"}</button>
       <button class="li" id="mFeed">一球速報を見る</button>
       <button class="li" id="mTactic">采配・選手交代</button>
       <button class="li" id="mLineup">両チームのオーダー</button>
@@ -803,6 +837,7 @@
     $$("#sheetIn [data-st]").forEach(b => b.onclick = () => { G.setStrategy(G.strategy === b.dataset.st ? null : b.dataset.st); closeSheet(); });
     $("#mMode").onclick = () => { closeSheet(); switchMode(mode === "manual" ? "auto" : "manual"); };
     $("#mFeed").onclick = () => { closeSheet(); setFeed(true); renderFeed(true); };
+    $("#mSound").onclick = () => { if (window.SFX) SFX.setOn(!SFX.on); openMenu(); };
     $("#mTactic").onclick = () => openTactics();
     $("#mLineup").onclick = () => openLineups();
     $("#mFace").onclick = () => openFaces(userSide);
