@@ -648,11 +648,24 @@
       };
       for (const a of arms) fist(a, 1);
       const gloveArm = opts.player && opts.player.throws === "左" ? 1 : 0;
+      let gloveNode = null;
       if (opts.glove) {
-        const gv = add(B.MeshBuilder.CreateSphere("g", { diameterX: 0.08, diameterY: 0.2, diameterZ: 0.16, segments: 8 }, scene));
-        const hp = MP["hand" + arms[gloveArm].sfx], fp = MP["fing" + arms[gloveArm].sfx];
-        at(gv, "hand" + arms[gloveArm].sfx, (hp[0] + fp[0]) / 2, (hp[1] + fp[1]) / 2 - 0.01, hp[2] + 0.02);
-        gv.material = mat(opts.catcherGear ? "#3a2614" : "#8a5426");
+        // グラブ：手の大きさの約1.5倍。手のひら（ポケット）＋指4本＋親指＋網。捕手は丸いミット、一塁手は長めのミット
+        const sfx = arms[gloveArm].sfx, hp = PV["hand" + sfx], fp = PV["fing" + sfx];
+        gloveNode = new B.TransformNode("glove", scene);
+        at(gloveNode, "hand" + sfx, (hp[0] + fp[0]) / 2, (hp[1] + fp[1]) / 2 - 0.02, hp[2] + 0.015);
+        const gm = mat(opts.catcherGear ? "#5a3418" : "#9a5a24"), dk = mat("#4a2a12");
+        const inward = sfx === "L" ? 1 : -1;   // 手のひらの向き（体の内側）
+        const part = (name, d, x, y, z, m) => { const e = add(B.MeshBuilder.CreateSphere(name, { diameterX: d[0], diameterY: d[1], diameterZ: d[2], segments: 8 }, scene)); e.parent = gloveNode; e.position.set(x * inward, y, z); e.material = m || gm; e.renderOutline = true; e.outlineColor = OUTLINE; e.outlineWidth = 0.004; return e; };
+        if (opts.catcherGear) {
+          part("mitt", [0.1, 0.27, 0.27], 0, -0.03, 0.01); part("mittRim", [0.05, 0.29, 0.29], -0.03, -0.03, 0.01, dk);
+        } else {
+          const first = opts.firstBase, L = first ? 0.31 : 0.27;
+          part("pocket", [0.07, L, 0.17], 0, -0.03, 0);
+          if (!first) for (let i = 0; i < 4; i++) part("gf", [0.05, 0.1, 0.05], 0, -0.03 - L * 0.42, -0.06 + i * 0.04);
+          part("thumb", [0.05, 0.13, 0.05], 0, -0.02, 0.1);
+          part("web", [0.03, 0.08, 0.07], 0.01, -0.1, 0.07, dk);
+        }
         fist(arms[gloveArm], 0.3);
       }
       // 背中の名前と背番号、胸の球団名
@@ -677,7 +690,7 @@
       const hips = N.hips, hipY = hips.position.y;
       const legs = ["L", "R"].map(sfx => ({ thigh: N["thigh" + sfx], knee: N["knee" + sfx], foot: N["foot" + sfx] }));
       const shY = MP.shR[1];
-      return { root, hips, spine, chest, head, legs, arms, fist: (i, k) => fist(arms[i], k), bodyK: { y: shY / 1.434, a: CHIBI.on ? CHIBI.arm : 1 }, name: p ? p.name : "", en: p ? p.en || "" : "", pid: p ? p.id : null, build: { s, g }, hipY, hipX: Math.abs(legs[0].thigh.position.x), legK: hipY / 0.95 };
+      return { root, hips, spine, chest, head, legs, arms, gloveArm: opts.glove ? gloveArm : -1, throwArm: gloveArm === 0 ? 1 : 0, lefty: gloveArm === 1, fist: (i, k) => fist(arms[i], k), bodyK: { y: shY / 1.434, a: CHIBI.on ? CHIBI.arm : 1 }, name: p ? p.name : "", en: p ? p.en || "" : "", pid: p ? p.id : null, build: { s, g }, hipY, hipX: Math.abs(legs[0].thigh.position.x), legK: hipY / 0.95 };
     }
     // ファミスタ風の体型（on=false で実際の比率）
     const CHIBI = { on: true, leg: 0.6, torso: 0.78, head: 1.75, arm: 0.8 };

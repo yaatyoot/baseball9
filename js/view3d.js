@@ -159,7 +159,7 @@ void main(void) {
       fielders = {};
       for (const [k, [x, z]] of Object.entries(FIELD_HOME)) {
         const pl = def.players ? def.players[k] : null;
-        const f = makePerson(def.team, def.home, pl, { glove: true, catcherGear: k === "C" });
+        const f = makePerson(def.team, def.home, pl, { glove: true, catcherGear: k === "C", firstBase: k === "1B" });
         f.key = k; f.home = { x, z }; f.name = pl ? pl.name : "";
         fielders[k] = f;
       }
@@ -402,7 +402,8 @@ void main(void) {
     const onResize = () => { setScale(); engine.resize(); };
     window.addEventListener("resize", onResize);
 
-    function setCam(mode, pos, target, speed, fov) { camMode = mode; camGoal.pos = pos; camGoal.target = target; camGoal.speed = speed || 1; camGoal.fov = fov || FOV; }
+    let camLock = false;   // 確認用：debugCam で固定したカメラを動かさない
+    function setCam(mode, pos, target, speed, fov) { if (camLock && mode !== "dbg") return; camMode = mode; camGoal.pos = pos; camGoal.target = target; camGoal.speed = speed || 1; camGoal.fov = fov || FOV; }
     // 縦持ちのときは打者が画面に収まるよう広角にする
     const batFov = () => engine.getAspectRatio(cam) < 1 ? 1.1 : BAT_CAM.fov;
     function battingCam(instant) {
@@ -593,6 +594,7 @@ void main(void) {
     // 走る・止まる姿勢
     function pose(p, dx, dz, dt, faceTo) {
       const sp = Math.hypot(dx, dz) / Math.max(dt, 1e-3);
+      for (const a of p.arms) { a.sh.rotationQuaternion = null; a.el.rotationQuaternion = null; }
       if (sp > 0.8) {
         p.root.rotation.y = Math.atan2(dx, dz);
         p.phase = (p.phase || 0) + Math.hypot(dx, dz) * 1.9;
@@ -608,6 +610,38 @@ void main(void) {
         if (p.key && p.key !== "P") crouch(p, 0.25);
         if (faceTo) p.root.rotation.y = Math.atan2(faceTo[0] - p.root.position.x, faceTo[1] - p.root.position.z);
       }
+    }
+
+    // ---- 捕球・送球の動き ----
+    // 送球：投げる方を向き、腕をしならせて投げる。捕球：打球が近づいたらグラブを球へ伸ばす（低い球は腰を落とす）。捕ったらグラブを胸へ
+    function fielderAct(o, t, q, bq, A) {
+      const p = o.f; if (p.gloveArm < 0) return;
+      const th = A.throws.find(th => t >= th.t0 - 0.28 && t < th.t0 + 0.32 && Math.hypot(th.from[0] - q[0], th.from[1] - q[1]) < 3);
+      if (th) {
+        const k = (t - (th.t0 - 0.28)) / 0.6, F = Poses.FIELD;
+        const face = Math.atan2(th.to[0] - q[0], th.to[1] - q[1]);
+        Poses.apply(p, Poses.sample([[0, F.gather], [0.42, F.cock], [0.5, F.release], [1, F.follow]], k), p.lefty, { ry: face });
+        p.hips.position.y += 0; return;
+      }
+      const dx = bq[0] - q[0], dz = bq[2] - q[1], d = Math.hypot(dx, dz);
+      const prev = o.dBall == null ? d : o.dBall; o.dBall = d;
+      const arm = p.arms[p.gloveArm], side = p.gloveArm === 0 ? -1 : 1;
+      if (d < 3.4 && bq[1] < 2.9 && (d < prev - 0.002 || d < 0.9)) {
+        // 捕りにいく：体を球へ向け、低い球は腰を落としてグラブを下げる
+        p.root.rotation.y = Math.atan2(dx, dz);
+        if (bq[1] < 0.8) Poses.apply(p, Poses.FIELD.grounder, p.lefty);
+        const tgt = V(bq[0], Math.max(0.12, bq[1]), bq[2]);
+        for (const n of [p.root, p.hips, p.spine, p.chest, arm.sh.parent, arm.sh]) n.computeWorldMatrix(true);
+        const sh = arm.sh.getAbsolutePosition(), v = tgt.subtract(sh), reach = 0.62 * (p.bodyK ? p.bodyK.a : 1);
+        if (v.length() > reach) v.scaleInPlace(reach / v.length());
+        solveArm(p, arm, sh.add(v), V(side * 0.6, -1, 0.2));
+        o.hadBall = d < 0.9;
+      } else if (d < 1.2 && bq[1] < 2.2 && o.hadBall) {
+        // 捕ったあと：グラブを胸の前へ
+        for (const n of [p.root, p.hips, p.spine, p.chest, arm.sh.parent, arm.sh]) n.computeWorldMatrix(true);
+        const ch = p.chest.getAbsolutePosition(), fw = V(Math.sin(p.root.rotation.y), 0, Math.cos(p.root.rotation.y));
+        solveArm(p, arm, ch.add(fw.scale(0.22)).add(V(0, -0.05, 0)), V(side * 0.6, -1, 0.2));
+      } else o.hadBall = false;
     }
 
     let callMarks = [];
@@ -697,6 +731,7 @@ void main(void) {
           const q = at2(o.keys, t + lead);
           o.f.root.position.x = q[0]; o.f.root.position.z = q[1];
           pose(o.f, q[0] - o.last[0], q[1] - o.last[1], dt, [bq[0], bq[2]]);
+          fielderAct(o, t, q, bq, A);
           o.last = q;
         }
         for (const r of rs) {
@@ -790,7 +825,7 @@ void main(void) {
       debugGrip() { holdBat(); const wm = bat.mesh.computeWorldMatrix(true); const f = n => { n.computeWorldMatrix(true); const p = n.getAbsolutePosition(); return [p.x, p.y, p.z].map(v => +v.toFixed(3)); };
         const g = y => { const p = B.Vector3.TransformCoordinates(V(0, y, 0), wm); return [p.x, p.y, p.z].map(v => +v.toFixed(3)); };
         return { root: f(batter.root), hL: f(batter.arms[0].hand), hR: f(batter.arms[1].hand), eL: f(batter.arms[0].el), eR: f(batter.arms[1].el), low: g(GRIP_LOW), high: g(GRIP_HIGH), tip: g(0.85) }; },
-      debugCam(c) { fielders.C && fielders.C.root.setEnabled(true); setCam("dbg", V(c[0], c[1], c[2]), V(c[3], c[4], c[5]), 5); },
+      debugCam(c, lock) { camLock = !!lock; fielders.C && fielders.C.root.setEnabled(true); setCam("dbg", V(c[0], c[1], c[2]), V(c[3], c[4], c[5]), 5); },
       setVisible(v) { canvas.style.visibility = v ? "visible" : "hidden"; if (v) engine.resize(); },
       dispose() { window.removeEventListener("resize", onResize); engine.stopRenderLoop(); scene.dispose(); engine.dispose(); },
     };
