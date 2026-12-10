@@ -145,7 +145,7 @@ void main(void) {
     let fielders = {}; let runners = [];
     let offUni = "#9aa4b5", offCap = "#333", defTeam = null, defHome = false;
     // 打ったあとの画面（ファミスタ風の2D）
-    const USE_2D = true;
+    const USE_2D = false;   // 打ったあとはパワプロのような3D（本塁の後ろ上空から打球を追う）
     const field2d = USE_2D && root.Field2D && canvas.parentElement ? Field2D.create(canvas.parentElement) : null;
     const park2d = (() => { const pk = opts.park || (root.PlaySim && PlaySim.PARKS.generic); return pk && root.PlaySim && PlaySim.makeFence ? { key: pk.key, fenceDist: PlaySim.makeFence(pk), fenceH: pk.fenceH } : null; })();
     const disposePerson = p => { if (p) p.root.dispose(false, false); };
@@ -670,17 +670,15 @@ void main(void) {
       // 上から見ても分かるよう、打球は大きめに描き、輪郭と濃い影を付ける
       ball.scaling.setAll(3.2); ball.renderOutline = true; ball.outlineColor = new B.Color3(0.1, 0.1, 0.1); ball.outlineWidth = 0.012;
       ballShadow.scaling.setAll(4);
-      timeScale = opt.slow ? 0.45 : hr ? 0.6 : 1;
+      timeScale = opt.slow ? 0.45 : hr ? 0.6 : 1.25;   // テンポよく（結果は変わらない）
       // 9イニングス2013風：真上寄り（約70度）から寄って打球を追う
       const followCam = (x, z, hgt, y) => { y = y || 0; setCam("top", V(x, hgt + y, z - hgt * 0.36), V(x, y, z), 1.1, 0.82); };   // 高い打球は球の高さに合わせて見る
-      followCam(0, 8, 22);
+      setCam("top", V(0, 13, -16), V(0, 0.5, 30), 2, 0.95);
       // 捕球・カバーに向かう地点に半透明のグラブの目印
       clearGloves();
-      for (const o of fl) {
-        const ks = o.keys; if (!ks || !ks.length) continue;
-        const end = at2(ks, A.dur), st = o.last;
-        if (Math.hypot(end[0] - st[0], end[1] - st[1]) > 3) addGlove(end[0], end[1]);
-      }
+      // 打球の最初の落下地点（カメラが先回りして見る）
+      let landQ = null;
+      for (const b of A.ball) if (b[0] > 0.25 && b[2] < 0.4) { landQ = b; break; }
       play = { rs, t: 0 };
       const b0 = A.ball[0];
       const contact0 = (batAim && !opt.focus && b0) ? [batAim.x - b0[1], batAim.y - b0[2], 0.25 - b0[3]] : null;
@@ -693,8 +691,10 @@ void main(void) {
         ball.position.set(bq[0], Math.max(0.04, bq[1]), bq[2]); ball.rotation.x += 0.4;
         ballShadow.position.set(bq[0], 0.03, bq[2]);
         const bd = Math.hypot(bq[0], bq[2]); maxD = Math.max(maxD, bd);
+        // 野手は打球への反応を見た目だけ先取りして動き出す（最初0.55秒先→2.5秒で0）
+        const lead = opt.focus ? 0 : 0.55 * Math.max(0, 1 - t / 2.5);
         for (const o of fl) {
-          const q = at2(o.keys, t);
+          const q = at2(o.keys, t + lead);
           o.f.root.position.x = q[0]; o.f.root.position.z = q[1];
           pose(o.f, q[0] - o.last[0], q[1] - o.last[1], dt, [bq[0], bq[2]]);
           o.last = q;
@@ -710,17 +710,19 @@ void main(void) {
         A.throws.forEach((th, i) => { if (t >= th.t0 && !drawn.has(i)) { drawn.add(i); drawThrowLine(th.from, th.to); } });
         callMarks = A.marks.filter(m => t >= m.t && t < m.t + 1.4);
         if (hr && !fw && bd > 95) { fw = true; fireworks({ x: bq[0], z: bq[2] }); timeScale = 2.2; }
-        // 打った直後は打者の後ろから打球を目で追い、それから真上寄りのカメラへ
-        if (t < 0.45 && !opt.focus) { setCam("top", V(bq[0] * 0.15, 1.6 + t * 6, -3.7 + t * 4), V(bq[0], Math.max(0.3, bq[1]), bq[2]), 2.2, 0.9); play.t = t; play.ball = [bq[0], bq[2]]; }
-        else
+        // パワプロ風：本塁の後ろ上空から打球を追う。飛んでいる間は落下地点を先回りして見て、遠いほど望遠に
         if (opt.focus && t > opt.focus.t - 1.6) {
           // リプレイ：判定した塁のそばから見る
           const fb = [[0, 0], [19.4, 19.4], [0, 38.8], [-19.4, 19.4], [0, 0]][opt.focus.base];
           setCam("replay", V(fb[0] * 1.25 + (fb[0] >= 0 ? 6 : -6), 3.2, fb[1] - 7), V(fb[0], 0.6, fb[1]), 1.2);
           if (t > opt.focus.t - 0.4 && t < opt.focus.t + 0.3) timeScale = 0.2; else timeScale = 0.45;
         } else if (!hr || !fw) {
-          const hgt = 20 + Math.min(10, maxD * 0.05);
-          followCam(bq[0], bq[2], hgt, Math.max(0, bq[1]) * 0.75);
+          const air = landQ && t < landQ[0];
+          const w = air ? Math.min(1, t / Math.max(0.3, landQ[0]) * 1.4) : 0;
+          const tx = air ? lerp(bq[0], landQ[1], w * 0.7) : bq[0], tz = air ? lerp(bq[2], landQ[3], w * 0.7) : bq[2];
+          const ty = air ? Math.max(0, bq[1]) * 0.35 : 0.5;
+          const d = Math.hypot(tx, tz);
+          setCam("top", V(tx * 0.22, 13 + d * 0.06, -16 + tz * 0.12), V(tx, ty, tz), 1.3, clamp(0.95 - d * 0.0062, 0.34, 0.95));
         }
         play.t = t; play.ball = [bq[0], bq[2]];
       });
