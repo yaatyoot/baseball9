@@ -3,9 +3,16 @@
 (function (root) {
   "use strict";
   // 球種ごとの変化量（右投手、捕手から見て。h：腕の側＋、v：ホップ＋／落ち－。単位m、重力の落ちは含まない）
+  // n：曲がり方（2＝ふつうの放物線、大きいほど手元で鋭く、小さいほど早くから大きく曲がる）
   const MOVE = {
-    "ストレート": { h: 0.18, v: 0.40 }, "シュート": { h: 0.35, v: 0.18 }, "シンカー": { h: 0.38, v: 0.06 }, "チェンジアップ": { h: 0.33, v: 0.12 },
-    "フォーク": { h: 0.10, v: 0.0 }, "カットボール": { h: -0.07, v: 0.2 }, "スライダー": { h: -0.16, v: 0.04 }, "カーブ": { h: -0.2, v: -0.3 },
+    "ストレート": { h: 0.18, v: 0.40, n: 2 },        // 落ちにくい（ホップ）
+    "シュート": { h: 0.35, v: 0.18, n: 2.2 },        // 腕の側へ食い込む
+    "シンカー": { h: 0.38, v: 0.0, n: 2.8 },         // 腕の側へ曲がりながら手元で沈む
+    "チェンジアップ": { h: 0.30, v: 0.05, n: 2.5 },  // 遅く来て、腕の側へ抜けながら落ちる
+    "フォーク": { h: 0.06, v: -0.12, n: 3.4 },       // まっすぐ来て、手元でストンと落ちる
+    "カットボール": { h: -0.09, v: 0.2, n: 3.8 },    // ほぼまっすぐ、最後に少しだけ横へ
+    "スライダー": { h: -0.2, v: 0.0, n: 2.9 },       // 手元で鋭く横へ滑る
+    "カーブ": { h: -0.2, v: -0.38, n: 1.7 },         // 早くから大きな弧を描いて落ちる
   };
   const BALL_S = 1.7;   // 球の大きさ（実物の1.7倍）
   const ZW = 0.25, ZH = 0.24, ZY = 0.56;  // ゾーン座標→世界座標（半幅・半高・中心高さ）。2〜3頭身の打者のひざ〜胸
@@ -419,15 +426,18 @@ void main(void) {
       const end = zoneToWorld(pt.x, pt.y);
       const E = V(end.x, end.y, 0.2);
       const T = pt.flight / 1000;
-      // 実際の投球の変化量（回転による変化。重力の落ちは別）：MLBの計測の平均くらい。h は腕の側へ、v は上へ（m）
+      // 球種ごとの変化：量（MOVE、回転による変化）と曲がり方（n：大きいほど打者の手元で鋭く曲がる）
       const M = MOVE[pt.type] || MOVE["ストレート"];
-      const k = pt.type === "ストレート" ? 1 : 0.75 + (pt.brk || 3) * 0.08;   // 変化球は投手の変化量の能力で増減
+      const k = (pt.type === "ストレート" ? 1 : 0.75 + (pt.brk || 3) * 0.08) * (pt.type === "ストレート" ? 1 : 1.25);
       const armDir = side;   // 腕の側＝リリースの側（右投手は捕手から見て左）
-      // 回転による加速度は一定（約0.42秒の飛行でこの変化になる大きさ）。重力と合わせて放物線＝実際と同じく手元ほど大きく曲がって見える
-      const aM = V(armDir * M.h * k, M.v * k, 0).scale(2 / (0.42 * 0.42));
-      const a = aM.add(V(0, -9.8, 0));
-      const v0 = E.subtract(R).subtract(a.scale(0.5 * T * T)).scale(1 / T);
-      return { R, T, at: t => R.add(v0.scale(t)).add(a.scale(0.5 * t * t)) };
+      // 回転による変化の総量（約0.42秒で M になる力を、この球の飛行時間で受けた分）
+      const D = V(armDir * M.h * k, M.v * k, 0).scale(T * T / (0.42 * 0.42));
+      const n = M.n || 2;
+      // 本塁までの直線＋重力の弧（両端で0）＋回転の変化（u^n − u：はじめは小さく、手元で大きく）
+      return { R, T, at: t => {
+        const u = Math.max(0, t / T), f = Math.pow(u, n) - u;
+        return R.add(E.subtract(R).scale(u)).add(D.scale(f)).add(V(0, -4.9 * (t * t - t * T), 0));
+      } };
     }
     // 狙いのときに見せる変化球の道筋（画面の座標の点の列）
     function previewPath(pt, throws) {
@@ -672,7 +682,13 @@ void main(void) {
         // 捕りにいく：体を球へ向け、低い球は腰を落としてグラブを下げる
         p.root.rotation.y = Math.atan2(dx, dz);
         if (bq[1] < 0.8) Poses.apply(p, Poses.FIELD.grounder, p.lefty);
-        const tgt = V(bq[0], Math.max(0.12, bq[1]), bq[2]);
+        let tgt = V(bq[0], Math.max(0.12, bq[1]), bq[2]);
+        if (bq[1] > 1.1) {
+          // フライ・ライナー：グラブを顔の前に構えて捕る
+          for (const n of [p.root, p.hips, p.spine, p.chest, p.head]) n.computeWorldMatrix(true);
+          const hd = p.head.getAbsolutePosition(), fw = V(dx, 0, dz).normalize();
+          tgt = hd.add(fw.scale(0.24 * (p.bodyK ? p.bodyK.a : 1))).add(V(0, 0.04, 0));
+        }
         for (const n of [p.root, p.hips, p.spine, p.chest, arm.sh.parent, arm.sh]) n.computeWorldMatrix(true);
         const sh = arm.sh.getAbsolutePosition(), v = tgt.subtract(sh), reach = 0.62 * (p.bodyK ? p.bodyK.a : 1);
         if (v.length() > reach) v.scaleInPlace(reach / v.length());

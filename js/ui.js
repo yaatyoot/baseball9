@@ -268,10 +268,14 @@
         ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(sx + (e.x - sx) * k, sy + (e.y - sy) * k, 2 + 6 * k, 0, Math.PI * 2); ctx.fill();
       }
     }
-    // 直前の球の到達点：ボールの絵を出して、だんだん消す（約1.8秒）
+    // 直前の球の到達点：ボールの絵を大きめに出し、黄色い輪を広げて知らせる。約2.5秒でだんだん消す
     if (ui.lastPitch && !inPlay) {
       const age = performance.now() - ui.lastPitchAt;
-      if (age >= 0 && age < 1800) { const p = z2s(ui.lastPitch.x, ui.lastPitch.y); drawBallIcon(p.x, p.y, Math.max(5, E.BALL_R * c.sx), 1 - age / 1800); }
+      if (age >= 0 && age < 2500) {
+        const p = z2s(ui.lastPitch.x, ui.lastPitch.y), rb = Math.max(7, E.BALL_R * c.sx * 1.2), a = age < 1800 ? 1 : 1 - (age - 1800) / 700;
+        if (age < 600) { ctx.save(); ctx.globalAlpha = 1 - age / 600; ctx.strokeStyle = "#f8d878"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x, p.y, rb + age / 600 * rb * 2.2, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+        drawBallIcon(p.x, p.y, rb, a);
+      }
     }
     // 打球中の選手名
     if (view) {
