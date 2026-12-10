@@ -572,7 +572,7 @@
           l.position.set(x, roofY(x, z) - 1.5, z); l.rotation.x = Math.PI / 2; l.material = lampM; lamps.push(l);
         }
       }
-      if (B.GlowLayer) { glow = new B.GlowLayer("glow", scene, { mainTextureSamples: 1, blurKernelSize: 24 }); glow.intensity = 0.55; lamps.forEach(m => glow.addIncludedOnlyMesh(m)); }
+      if (B.GlowLayer && !RETRO) { glow = new B.GlowLayer("glow", scene, { mainTextureSamples: 1, blurKernelSize: 24 }); glow.intensity = 0.55; lamps.forEach(m => glow.addIncludedOnlyMesh(m)); }
     } else {
       const lampM = mat("lampM", night ? "#ffffff" : "#d9dde3", night ? { emissive: "#fffbea" } : null);
       // 照明：内野スタンドの上に並ぶ照明の列（9イニングス2013風）
@@ -595,7 +595,7 @@
         bank.position.set(x, pt[1] + 4.5, z); bank.lookAt(V(0, 0, 45)); bank.rotation.x += 0.35; bank.material = lightM; lamps.push(bank);
         for (const sx of [-1, 1]) { const st = keep(B.MeshBuilder.CreateCylinder("lightStay", { diameter: 0.5, height: 6 }, scene)); st.position.set(x + sx * 4 * Math.cos(Math.atan2(x, z - 45)), pt[1] + 1.2, z - sx * 4 * Math.sin(Math.atan2(x, z - 45))); st.material = frameM; }
       }
-      if (night && B.GlowLayer) { glow = new B.GlowLayer("glow", scene, { mainTextureSamples: 1, blurKernelSize: 32 }); glow.intensity = 0.6; lamps.forEach(m => glow.addIncludedOnlyMesh(m)); }
+      if (night && B.GlowLayer && !RETRO) { glow = new B.GlowLayer("glow", scene, { mainTextureSamples: 1, blurKernelSize: 32 }); glow.intensity = 0.6; lamps.forEach(m => glow.addIncludedOnlyMesh(m)); }
     }
 
     // ---- LEDの動き（フェンスとファサードの広告が流れる） ----
@@ -607,8 +607,9 @@
     });
 
     // ---- 影 ----
+    // ファミコン風の粗い画面では影の計算（毎フレームの影の描画とぼかし）はほとんど見えないので省く（軽くするため）
     let shadows = null;
-    try {
+    if (!RETRO) try {
       shadows = new B.ShadowGenerator(1024, sun);
       shadows.useBlurExponentialShadowMap = true; shadows.blurKernel = dome ? 24 : 16;
       shadows.darkness = dome ? 0.5 : night ? 0.45 : 0.35;

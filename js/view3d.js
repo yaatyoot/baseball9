@@ -51,6 +51,28 @@
     const scene = new B.Scene(engine);
     scene.clearColor = new B.Color4(0, 0, 0, 1);
     const stadium = Stadium.build(scene, { retro: RETRO.on, night: !!opts.night, park: opts.park, fill: opts.fill, homeColor: opts.homeColor, awayColor: opts.awayColor });
+    // 球場を軽く：動かないものは同じ材質ごとに1つにまとめ（描く回数を減らす）、位置の計算も止める。見た目は変わらない
+    (function bakeStadium() {
+      const groups = new Map();
+      for (const m of scene.meshes.slice()) {
+        if (!m.material || m.skeleton || m === stadium.ground || m.getClassName() !== "Mesh" || !m.getTotalVertices() || m.isAnInstance) continue;
+        if (m.material.getClassName && m.material.getClassName() === "MultiMaterial") continue;
+        const key = m.material.uniqueId + "|" + (m.isVisible ? 1 : 0) + "|" + m.isEnabled() + "|" + (m.receiveShadows ? 1 : 0) + "|" + (m.renderingGroupId || 0);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(m);
+      }
+      for (const list of groups.values()) {
+        if (list.length < 2) continue;
+        try {
+          const kinds = list.map(m => m.getVerticesDataKinds().sort().join(","));
+          if (kinds.some(k => k !== kinds[0])) continue;   // 頂点の情報の種類が違うものはまとめない
+          const mm = B.Mesh.MergeMeshes(list, true, true, undefined, false, false);
+          if (mm) { mm.isPickable = false; mm.freezeWorldMatrix(); }
+        } catch (e) { }
+      }
+      for (const m of scene.meshes) { if (!m.skeleton) { m.isPickable = false; if (m !== stadium.ground) m.freezeWorldMatrix(); } m.doNotSyncBoundingInfo = true; }
+      scene.skipPointerMovePicking = true;
+    })();
 
     // ---- カメラ ----
     const cam = new B.FreeCamera("cam", V(0, 2.4, -5.6), scene);
@@ -90,7 +112,8 @@ void main(void) {
         // どのメッシュが選手か：選手の根元（_plRoot）につながっているもの、ボールとバット
         const maskOf = m => { for (let n = m; n; n = n.parent) { if (n._mgrRoot) return MGR_LAYER; if (n._plRoot) return PL; } return 0x0FFFFFFF; };
         scene.onBeforeRenderObservable.add(() => {
-          for (const m of scene.meshes) { const want = maskOf(m); if (m.layerMask !== want) m.layerMask = want; }
+          // 親が変わったメッシュだけ調べ直す（毎フレーム全部をたどらない）
+          for (const m of scene.meshes) { if (m._maskP === m.parent && m._maskC != null) continue; m._maskP = m.parent; m._maskC = maskOf(m); if (m.layerMask !== m._maskC) m.layerMask = m._maskC; }
           camPl.position.copyFrom(cam.position); camPl.rotation.copyFrom(cam.rotation);
           if (cam.rotationQuaternion) { camPl.rotationQuaternion = cam.rotationQuaternion.clone(); }
           camPl.fov = cam.fov; camPl.minZ = cam.minZ; camPl.maxZ = cam.maxZ;
@@ -138,7 +161,29 @@ void main(void) {
 
     // ---- 人：players3d.js の選手モデル ----
     const model = PlayerModel.create(scene, null);   // 選手は影を落とさず、足元の丸い影で表す
-    function makePerson(team, home, player, o) { const p = model.make(Object.assign({ team, home, player }, o || {})); if (p && p.root) p.root._plRoot = true; return p; }
+    function makePerson(team, home, player, o) { const p = model.make(Object.assign({ team, home, player }, o || {})); if (p && p.root) { p.root._plRoot = true; bakePerson(p); } return p; }
+    // 選手を軽く：同じ骨（ノード）に付いた同じ材質の小物（ぼうし・まゆ・グラブの部品など）を1つにまとめる。見た目と動きは変わらない
+    function bakePerson(p) {
+      const groups = new Map();
+      for (const m of p.root.getChildMeshes(false)) {
+        if (m.skeleton || m === p.blob || !m.material || !m.parent || m.isAnInstance || m.getClassName() !== "Mesh" || !m.getTotalVertices()) continue;
+        if (m.getChildren().length) continue;
+        const key = m.parent.uniqueId + "|" + m.material.uniqueId + "|" + (m.renderOutline ? 1 : 0) + "|" + (m.outlineWidth || 0) + "|" + m.getVerticesDataKinds().sort().join(",") + "|" + m.isEnabled() + "|" + m.isVisible;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(m);
+      }
+      for (const list of groups.values()) {
+        if (list.length < 2) continue;
+        const P = list[0].parent, f = list[0];
+        const props = { renderOutline: f.renderOutline, outlineColor: f.outlineColor, outlineWidth: f.outlineWidth, isPickable: false };
+        try {
+          list.forEach(m => { m.parent = null; m.computeWorldMatrix(true); });   // 骨から外すと、骨から見た位置がそのまま残る
+          const mm = B.Mesh.MergeMeshes(list, true, true, undefined, false, false);
+          if (mm) { mm.parent = P; Object.assign(mm, props); }
+          else list.forEach(m => { m.parent = P; });
+        } catch (e) { list.forEach(m => { if (!m.isDisposed()) m.parent = P; }); }
+      }
+    }
 
     // ---- バット（グリップエンド→細いグリップ→太い打球部） ----
     function makeBat(color) {
