@@ -46,7 +46,7 @@
     const sp = $("#spSel");
     const team = TEAMS[setup.team];
     const sps = team.players.filter(p => p.type === "pitcher" && p.role === "先発").sort((a, b) => b.ovr - a.ovr);
-    sp.innerHTML = sps.map(p => `<option value="${p.id}">${p.name}（${rkt("総合", p.ovr)}・${p.velo}km・${rkt("制球", p.control)}・${rkt("スタミナ", p.stamina)}）</option>`).join("");
+    sp.innerHTML = sps.map(p => `<option value="${p.id}">${p.name}（${rkt("総合", p.ovr)}・${p.velo}km・${rkt("制球", p.control)}・${rkt("スタミナ", p.stamina)}${(p.skills || []).length ? "・" + p.skills.join("・") : ""}）</option>`).join("");
     setup.sp = sps[0] && sps[0].id;
     sp.onchange = () => { setup.sp = sp.value; };
   }
@@ -124,6 +124,8 @@
     });
   }
 
+  // 特殊能力（クイック◎〇× など）。〇◎は青、×は赤
+  function skillsHTML(p) { const k = (p && p.skills) || []; return k.length ? " " + k.map(x => `<span class="sk ${/×/.test(x) ? "bad" : ""}">${x}</span>`).join(" ") : ""; }
   // ---------------- スコア表示 ----------------
   function renderScore() {
     const a = G.side[0], h = G.side[1];
@@ -139,7 +141,7 @@
       const b = G.batter, p = G.pitcher, s = G.st(b), ps = G.ps(p);
       const slot = G.off.order[G.off.bat];
       $("#info").innerHTML = `${G.off.bat + 1}番 ${E.POS_NAME[slot.pos]} <b>${b.name}</b><br>打率${b.stats ? b.stats.avg.toFixed(3).replace(/^0/, "") : "-"} ${rk("ミ", b.meet)} ${rk("パ", b.power)} ${rk("走", b.speed)}<br>今日 ${s.ab}打数${s.h}安打`;
-      $("#info2").innerHTML = `投手 <b>${p.name}</b><br>${p.velo}km ${rk("制", p.control)} ${rk("ス", p.stamina)}<br>${ps.pc}球`;
+      $("#info2").innerHTML = `投手 <b>${p.name}</b><br>${p.velo}km ${rk("制", p.control)} ${rk("ス", p.stamina)}${skillsHTML(p)}<br>${ps.pc}球`;
       // 打者・投手の情報は打席の最初だけ数秒出す
       const abKey = `${G.inning}-${G.half}-${b.id}-${p.id}-${G.outs}`;
       if (abKey !== ui.abKey) {
@@ -429,6 +431,7 @@
     if (token !== runToken) return;
     const windup = 950;
     const arrive = view ? view.throwPitch(pt, G.pitcher.throws, windup) : performance.now() + windup + pt.flight;
+    startStealView(pt, windup);
     if (view && view.squareBunt && G.strategy === "bunt") setTimeout(() => { if (token === runToken) view.squareBunt(); }, windup * 0.4);
     if (!view) ui.ball2d = { pt, start: performance.now() + windup, flight: pt.flight };
     const releaseAt = arrive - pt.flight;
@@ -497,6 +500,7 @@
     const pt = G.preparePitch({ type: ui.pitchSel, tx: ui.aim.x, ty: ui.aim.y }, 1);
     const windup = 800;
     const arrive = view ? view.throwPitch(pt, G.pitcher.throws, windup) : performance.now() + windup + pt.flight;
+    startStealView(pt, windup);
     if (view && view.squareBunt && G.strategy === "bunt") setTimeout(() => { if (token === runToken) view.squareBunt(); }, windup * 0.4);
     if (!view) ui.ball2d = { pt, start: performance.now() + windup, flight: pt.flight };
     await sleep(Math.max(0, arrive - performance.now()));
@@ -546,6 +550,46 @@
   }
   function renderPanelPitch() { if ($("#pmenu").classList.contains("on")) openPitchMenu(); }
 
+  // ---- 盗塁：投げる前に計画を決め、走者のスタートから見せる ----
+  function startStealView(pt, windup) {
+    const sp = G.planSteal(pt);
+    if (sp && view && view.stealStart) view.stealStart(sp, windup, pt.flight);
+  }
+  // 盗塁の判定が出るまで見せ、際どければリクエスト
+  async function showSteal(res, before) {
+    const s = res.steal;
+    if (!s || !view || !view.stealFinish) return;
+    if (!s.applied) { view.stealCancel(res.call === "foul" ? "back" : "clear"); return; }
+    await view.stealFinish();
+    flash(s.out ? "アウト" : "セーフ", `${s.runner.name} ${s.from === 0 ? "二盗" : "三盗"}`, 1000, true);
+    await sleep(1000);
+    await maybeRequestSteal(res, before);
+    view.stealClear();
+  }
+  async function maybeRequestSteal(res, before) {
+    const s = res.steal;
+    if (!s || !s.applied || Math.abs(s.margin) >= 0.2) return;
+    if (!G.requests) G.requests = [2, 2];
+    const offSide = before.half;
+    const side = s.out ? offSide : 1 - offSide;   // 判定で損をした側
+    if (G.requests[side] <= 0) return;
+    const c = { base: s.from + 2, out: s.out, truth: s.truth };
+    let go;
+    if (side === userSide && mode === "manual") go = await askRequest(c);
+    else go = Math.random() < (s.out !== s.truth ? 0.8 : 0.12);
+    if (!go) return;
+    const who = side === userSide && mode === "manual" ? "リクエスト" : `${G.side[side].team.short}がリクエスト`;
+    flash(who, "リプレイで検証中…", 1500);
+    await sleep(1500);
+    view.stealStart(s.plan, 800, res.pitch.flight, { replay: true });
+    await view.stealFinish();
+    const r = G.reviewSteal(res);
+    if (r && r.overturned) flash(`判定変更：${s.out ? "アウト" : "セーフ"}`, `${s.runner.name} ${s.out ? "盗塁失敗" : "盗塁成功"}`, 1800);
+    else { G.requests[side]--; flash(`判定どおり：${s.out ? "アウト" : "セーフ"}`, `残りのリクエスト ${G.requests[side]}回`, 1800); }
+    renderScore(); renderFeed(); updateBoard();
+    await sleep(1800);
+  }
+
   // ---- 一球の結果：エンジンで決めて、3Dで見せる ----
   async function resolveAndShow(pt, swing, timing, cpuBat) {
     const hk = G.inning + "-" + G.half;
@@ -557,6 +601,7 @@
     ui.lastPitch = { x: pt.x, y: pt.y }; ui.lastPitchAt = performance.now();
     ui.lastSpeed = `${pt.speed}km`;
     const sub = `${pt.type} ${pt.speed}km`;
+    await showSteal(res, before);
     let main = { ball: "ボール", strike: "ストライク", swstrike: "空振り", foul: "ファウル", hbp: "死球", bunt: "バント" }[res.call] || "";
     if (timing != null && res.call === "swstrike" && Math.abs(timing) < 170) main += timing < -60 ? "（早い）" : timing > 60 ? "（遅い）" : "";
     if (view && (res.call === "foul" || res.call === "inplay")) view.contactFx(res.batted ? clamp((res.batted.ev - 120) / 40, 0.4, 1.3) : 0.5);
@@ -579,7 +624,7 @@
       else if (res.call === "ball") main = "フォアボール";
       else if (res.call === "hbp") main = "デッドボール";
     }
-    if (res.steal && res.call !== "inplay" && res.call !== "hbp") main += res.steal.ok ? "　盗塁成功" : "　盗塁失敗";
+    if (res.steal && res.steal.applied) main += res.steal.ok ? "　盗塁成功" : "　盗塁失敗";
     if (!(res.batted && res.batted.bases === 4) && main) flash(main, sub, 1200);
     renderScore(); renderFeed(); updateBoard();
     await sleep(res.call === "inplay" ? 900 : 800);
@@ -714,7 +759,7 @@
   }
   function openLineups() {
     const block = s => `<div class="grp">${s.team.name}</div>` + s.order.map((o, i) => `<div class="li li2"><span>${i + 1}. ${E.POS_NAME[o.pos]} ${o.player.name}</span><small>${rk("ミ", o.player.meet)} ${rk("パ", o.player.power)} ${rk("走", o.player.speed)} ${rk("肩", o.player.arm)} ${rk("守", o.player.field)} ${rk("捕", o.player.catch)}</small></div>`).join("") +
-      `<div class="li li2"><span>投 ${s.pitcher.name}</span><small>${s.pitcher.velo}km ${rk("制", s.pitcher.control)} ${rk("ス", s.pitcher.stamina)} ${G.ps(s.pitcher).pc}球</small></div>`;
+      `<div class="li li2"><span>投 ${s.pitcher.name}</span><small>${s.pitcher.velo}km ${rk("制", s.pitcher.control)} ${rk("ス", s.pitcher.stamina)}${skillsHTML(s.pitcher)} ${G.ps(s.pitcher).pc}球</small></div>`;
     sheet(`<h3>オーダー</h3>${block(G.side[0])}${block(G.side[1])}`);
   }
 
@@ -742,7 +787,7 @@
       html += `<div class="grp">継投（いまの投手：${G.pitcher.name} ${ps.pc}球）</div>`;
       html += me.bullpen.map(p => {
         const used = me.used.has(p.id);
-        return `<button class="li" data-rp="${p.id}" ${used ? "disabled" : ""}><span>${p.name}<small>　${p.role}</small></span><small>${p.velo}km ${rk("制", p.control)} ${rk("総", p.ovr)}${used ? "（登板済）" : ""}</small></button>`;
+        return `<button class="li" data-rp="${p.id}" ${used ? "disabled" : ""}><span>${p.name}<small>　${p.role}</small></span><small>${p.velo}km ${rk("制", p.control)} ${rk("総", p.ovr)}${skillsHTML(p)}${used ? "（登板済）" : ""}</small></button>`;
       }).join("");
       html += `<div class="grp">その他</div><button class="li" id="ibb"><span>敬遠（${G.batter.name}）</span></button>`;
       html += `<div class="grp">守備交代</div>`;

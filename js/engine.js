@@ -19,7 +19,7 @@
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   // 打球の強さと角度の係数（NPBの成績に合うよう調整）
-  const K = { ctl0: 0.1, ctlK: 0.004, missSd: 1.0, laBase: 13, laK: 33, ev0: 120, evQ: 50, evP: 0.35, evMiss: 16 };
+  const K = { ctl0: 0.1, ctlK: 0.004, missSd: 1.0, laBase: 13, laK: 33, ev0: 120, evQ: 50, evP: 0.35, evMiss: 16, sbMin: 40, sbRate: 0.3 };
 
   // ---- 球種 ----
   // dx,dy: 変化の向き（右投手・捕手視点。左投手は dx を反転）。spd: ストレートとの球速差
@@ -33,6 +33,37 @@
     "カットボール": { dx: -0.6, dy: 0.0, spd: -5, short: "カッ" },
     "シンカー": { dx: 0.8, dy: -0.8, spd: -10, short: "シン" },
   };
+
+  // ---- 盗塁の時間モデル（秒、投手が動き出した瞬間が0） ----
+  // 守備：投手のクイック＋球の飛ぶ時間＋捕手が捕ってから塁に届くまで（肩力・守備力、捕った位置）＋タッチ
+  // 走者：走力で決まる時間＋スタートのばらつき。走者の方が早ければセーフ。塁審は際どいと間違えることがある
+  const STEAL = { q: { "クイック◎": 0.78, "クイック〇": 0.83, "": 0.88, "クイック×": 0.98 }, run0: 3.43, runK: 0.0048, jumpSd: 0.18, pop0: 1.98, popArm: 0.0045, popField: 0.002, accSd: 0.05, tag: 0.08, b3pop: -0.32, b3run: -0.3 };
+  const skillOf = (p, base) => (p && p.skills || []).find(x => x.startsWith(base)) || "";
+  function stealModel({ runner, catcher, pitcher, pt, from, rand }) {
+    const n = rand || R.n;
+    const S = STEAL;
+    const arm = catcher ? catcher.arm : 55, field = catcher ? catcher.field : 50;
+    const qrel = S.q[skillOf(pitcher, "クイック")] != null ? S.q[skillOf(pitcher, "クイック")] : S.q[""];
+    const flight = (pt && pt.flight ? pt.flight : 460) / 1000;
+    const tCatch = qrel + flight;
+    // 捕った位置：低め・外れた球、変化球は送球が遅れる
+    const x = pt ? Math.abs(pt.x) : 0, y = pt ? pt.y : 0;
+    const posPen = 0.10 * clamp(-y - 0.6, 0, 1.2) + 0.05 * clamp(x - 0.8, 0, 1) + (pt && pt.type !== "ストレート" && (pt.brk || 0) >= 3 ? 0.03 : 0);
+    const pop = S.pop0 - (arm - 50) * S.popArm - (field - 50) * S.popField + (from === 1 ? S.b3pop : 0);
+    const throwV = 27 + (arm - 50) * 0.16;   // 送球の速さ m/s
+    const dist = from === 1 ? 31 : 38.6;
+    const throwT = dist / throwV, transfer = Math.max(0.5, pop - throwT);
+    const acc = Math.abs(n()) * (S.accSd + (60 - field) * 0.0015);   // 送球のそれ（守備力が低いほど大きい）
+    const tBall = tCatch + posPen + transfer + throwT;   // 球が塁に届く
+    const tTag = tBall + acc + S.tag;
+    const jump = n() * S.jumpSd;
+    const tRun = S.run0 - ((runner ? runner.speed : 50) - 50) * S.runK + (from === 1 ? S.b3run : 0) + jump;
+    const margin = (tRun + n() * 0.03) - tTag;   // +ならアウト
+    const truth = margin > 0;
+    const pWrong = 0.45 * Math.exp(-Math.abs(margin) / 0.045);
+    const out = R.rand() < pWrong ? !truth : truth;
+    return { tCatch, posPen, transfer, throwT, tBall, tTag, tRun, react: 0.12 + Math.max(0, jump), margin, truth, out, acc };
+  }
 
   // 狙うコース：5×5（内側3×3がストライク）
   const GRID = [-1.4, -0.67, 0, 0.67, 1.4];
@@ -184,8 +215,15 @@
     cpuOffense() {
       if (this.strategy) return;
       const b = this.batter, r1 = this.bases[0], r2 = this.bases[1];
-      if (r1 && !r2 && !this.bases[2] && this.paPitch === 0 && r1.speed >= 75 && this.outs < 2 && R.rand() < 0.25) {
-        this.strategy = "steal"; return;
+      // 盗塁：足の速い走者ほどよく走る（二盗。三盗はまれ）。成功しそうな見込みが低い走者は走らない
+      {
+        const from = r1 && !r2 ? 0 : r2 && !this.bases[2] && !r1 ? 1 : -1;
+        const rn = from >= 0 ? this.bases[from] : null;
+        const lead = Math.abs(this.side[0].runs - this.side[1].runs);
+        if (rn && rn.speed >= K.sbMin && !(this.outs === 2 && from === 1) && lead <= 5 && !(this.strikes === 2 && this.outs === 2)) {
+          const p = K.sbRate * Math.pow((rn.speed - K.sbMin) / (100 - K.sbMin), 1.3) * (from === 1 ? 0.18 : 1);
+          if (R.rand() < p) { this.strategy = "steal"; return; }
+        }
       }
       const close = Math.abs(this.side[0].runs - this.side[1].runs) <= 1;
       if (r1 && !r2 && this.outs === 0 && this.inning >= 7 && close && batScore(b) < 50 && this.paPitch === 0 && R.rand() < 0.6) {
@@ -451,28 +489,45 @@
       return res;
     }
 
-    tryStealOnPitch(res) {
+    // 盗塁の計画：投げる前に（コースが決まった時点で）走者と守備の時間をすべて決めておく。画面の動きもこの時間で動かす
+    planSteal(pt) {
+      this.stealPlan = null;
+      if (!(this.strategy === "steal" || this.strategy === "hitrun")) return null;
       const r = this.bases[0] && !this.bases[1] ? 0 : this.bases[1] && !this.bases[2] ? 1 : -1;
-      if (r < 0) return;
-      const runner = this.bases[r];
-      const c = this.fielder("C");
-      const ps = clamp(0.6 + (runner.speed - 50) * 0.011 - ((c ? c.arm : 55) - 55) * 0.008 - (r === 1 ? 0.08 : 0), 0.2, 0.95);
-      res.steal = { from: r, runner, ok: R.rand() < ps };
+      if (r < 0) return null;
+      const runner = this.bases[r], c = this.fielder("C");
+      const m = stealModel({ runner, catcher: c, pitcher: this.pitcher, pt, from: r });
+      const cover = r === 1 ? "3B" : (this.batter && this.batter.bats === "左" ? "SS" : "2B");   // 右打者なら二塁手、左打者なら遊撃手が二塁に入る
+      return (this.stealPlan = Object.assign(m, { from: r, runner, cover, pt }));
+    }
+    tryStealOnPitch(res) {
+      let s = this.stealPlan;
+      if (!s || s.pt !== res.pitch) s = this.planSteal(res.pitch);
+      this.stealPlan = null;
+      if (!s) return;
+      res.steal = { from: s.from, runner: s.runner, ok: !s.out, out: s.out, truth: s.truth, margin: s.margin, plan: s };
     }
 
     // 一球の後処理（カウント・アウト・走者）
     finishPitch(res) {
       const b = this.batter, p = this.pitcher, ps = this.ps(p), sb = this.st(b);
       const pt = res.pitch;
-      // 盗塁（打球がなかった場合のみ有効）
-      if (res.steal && res.call !== "inplay" && res.call !== "hbp" && res.call !== "ci") {
+      // 盗塁（打球がなかった場合のみ有効。ファウルは戻る。四球で押し出される走者は盗塁にならない）
+      if (res.steal) {
         const s = res.steal;
-        if (s.ok) {
-          this.bases[s.from + 1] = s.runner; this.bases[s.from] = null; this.st(s.runner).sb++;
-          res.text += `／${s.runner.name} 盗塁成功`;
+        const forced = this.balls >= 4 && (s.from === 0 || this.bases[0]);
+        if (res.call === "inplay" || res.call === "hbp" || res.call === "ci" || res.call === "foul" || forced) {
+          s.void = true;
         } else {
-          this.bases[s.from] = null; this.outs++; ps.outs++;
-          res.text += `／${s.runner.name} 盗塁失敗`;
+          s.applied = true;
+          if (!res.stealBefore) { res.stealBefore = this.snapshot(); res.textBase = res.text; }
+          if (!s.out) {
+            this.bases[s.from + 1] = s.runner; this.bases[s.from] = null; this.st(s.runner).sb++;
+            res.text += `／${s.runner.name} 盗塁成功`;
+          } else {
+            this.bases[s.from] = null; this.outs++; ps.outs++;
+            res.text += `／${s.runner.name} 盗塁失敗`;
+          }
         }
         if (this.strategy === "steal" || this.strategy === "hitrun") this.strategy = null;
       }
@@ -660,6 +715,18 @@
       return { overturned: true, call: c, play: nb };
     }
 
+    // 盗塁のリクエスト：判定が覆れば、盗塁を処理する前に戻してやり直す
+    reviewSteal(res) {
+      const s = res.steal;
+      if (!s || !s.applied || !res.stealBefore) return null;
+      if (s.out === s.truth) return { overturned: false };
+      this.restore(res.stealBefore);
+      res.text = res.textBase; s.out = s.truth; s.ok = !s.out; s.reviewed = true;
+      this.finishPitch(res);
+      this.emit(`リクエスト：判定が覆り${s.out ? "アウト" : "セーフ"}`, "result");
+      return { overturned: true };
+    }
+
     checkWalkoff() {
       if (this.half === 1 && this.inning >= 9 && this.side[1].runs > this.side[0].runs) {
         this.endGame("サヨナラ");
@@ -706,7 +773,7 @@
     }
   }
 
-  const api = { K, Game, autoLineup, autoStarter, PITCH_TYPES, GRID, ZONE_R, BALL_R, POS_NAME, FIELD_POS, R, courseName };
+  const api = { K, STEAL, stealModel, skillOf, Game, autoLineup, autoStarter, PITCH_TYPES, GRID, ZONE_R, BALL_R, POS_NAME, FIELD_POS, R, courseName };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Engine = api;
 })(typeof window !== "undefined" ? window : globalThis);

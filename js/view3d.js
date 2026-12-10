@@ -867,11 +867,198 @@ void main(void) {
       const W = canvas.clientWidth, H = canvas.clientHeight;
       return out.filter(l => l.x > 0 && l.x < W && l.y > 12 && l.y < H - 8);
     }
+    // ---- 盗塁：走者のリードとスタート→スライディング、捕手の送球、ベースカバーの野手の捕球とタッチ ----
+    // 時間は試合エンジンが決めた計画（plan：投手が動き出した瞬間を0とする秒）をそのまま使う。捕手が捕る瞬間を画面の到達時刻に合わせる
+    const BASE_XZ = [[0, 0], [B45, B45], [0, B45 * 2], [-B45, B45]];
+    const LEAD_POSE = { wd: 0.55, hy: -0.2, sp: [0.35, 0, 0], hd: [-0.3, 0, 0], thR: [-0.45, 0.25], knR: 0.7, thL: [-0.45, -0.25], knL: 0.7, shR: [-0.4, 0, 0.35], shL: [-0.4, 0, -0.35], elR: -0.5, elL: -0.5 };
+    const SLIDE_POSE = { hy: 0, sp: [0.55, 0, 0], hd: [0.5, 0, 0], thL: [-1.05, 0], knL: 0, thR: [-0.25, 0.12], knR: 2.0, shR: [-2.3, 0, 0.5], shL: [-2.3, 0, -0.5], elR: -0.4, elL: -0.4 };
+    const TAG_POSE = { wd: 0.6, hy: -0.32, sp: [0.9, 0, 0], hd: [-0.6, 0, 0], thR: [-0.9, 0.35], knR: 1.25, thL: [-0.9, -0.35], knL: 1.25 };
+    let steal = null, sBall = null;
+    function stealClear(keepCam) {
+      if (!steal) return;
+      const st = steal; steal = null;
+      st.p.root.dispose();
+      if (sBall) sBall.setEnabled(false);
+      st.p.root.rotation.x = 0;
+      resetFielders();
+      if (!keepCam) battingCam(false);
+    }
+    // windup：リリースまでの時間（ms）、flight：球が本塁に届くまで（ms）。opt.replay：捕る少し前からスローで見せる
+    function stealStart(plan, windup, flight, opt) {
+      opt = opt || {};
+      if (steal) stealClear(true);
+      const from = plan.from, A = BASE_XZ[from + 1], Bt = BASE_XZ[from + 2];
+      const dx = Bt[0] - A[0], dz = Bt[1] - A[1], L = Math.hypot(dx, dz), dir = [dx / L, dz / L];
+      const p = makePerson(offTeam, offHome, plan.runner, { batter: true });
+      p.name = plan.runner ? plan.runner.name : "";
+      const lead = from === 0 ? 3.4 : 5.2;
+      const catchT = windup + flight;
+      const vis = e => catchT + (e - plan.tCatch) * 1000;   // エンジンの時刻（秒）→ 画面の時刻（ms、投球動作の始まりが0）
+      const cover = fielders[plan.cover];
+      // 走者の正面（内野の方）
+      const face = Math.atan2(-dir[1], dir[0]) + (from === 0 ? 0 : Math.PI);
+      steal = {
+        p, plan, from, A, Bt, dir, L, lead, cover, face,
+        T0: performance.now(), catchT,
+        startV: Math.max(80, vis(plan.react)), arriveV: vis(plan.tRun), throwV: vis(plan.tCatch + plan.posPen + plan.transfer), ballV: vis(plan.tBall), tagV: vis(plan.tTag),
+        go: opt.replay ? true : null, replay: !!opt.replay, vStart: opt.replay ? catchT - 1300 : 0, last: null, done: null, tEnd: null,
+      };
+      steal.tEnd = Math.max(steal.arriveV, steal.tagV) + 1100;
+      if (!sBall) { sBall = B.MeshBuilder.CreateSphere("sball", { diameter: 0.075 * BALL_S * 1.6, segments: 8 }, scene); sBall.material = ball.material; sBall.renderOutline = true; sBall.outlineColor = new B.Color3(0.05, 0.05, 0.05); sBall.outlineWidth = 0.012; }
+      sBall.setEnabled(false);
+      stealTick();
+      return steal;
+    }
+    // 打球が飛ばなかったとき：守備の動きを始め、タッチの判定が見えるまで待つ
+    function stealFinish() {
+      if (!steal) return Promise.resolve();
+      steal.go = true;
+      return new Promise(res => { steal.done = res; });
+    }
+    // 打球が飛んだ・ファウル：走者を戻す／消す
+    function stealCancel(kind) {
+      if (!steal) return;
+      if (kind === "back" && !steal.replay) { steal.back = steal.vNow; setTimeout(() => stealClear(false), 1100); }
+      else stealClear(true);
+    }
+    const stealRate = v => { const st = steal; if (!st.replay) return 1; const d = Math.abs(v - st.tagV); return d < 350 ? 0.18 : d < 900 ? 0.4 : 0.7; };
+    function stealTick() {
+      const st = steal; if (!st) return;
+      const now = performance.now();
+      if (st.lastNow == null) { st.lastNow = now; st.vNow = st.vStart; }
+      if (!st.freeze) st.vNow += (now - st.lastNow) * stealRate(st.vNow); st.lastNow = now;
+      const v = st.vNow, p = st.p, { A, Bt, dir, L, lead } = st;
+      const smooth = k => k * k * (3 - 2 * k);
+      // --- 走者 ---
+      const S = [A[0] + dir[0] * lead, A[1] + dir[1] * lead];
+      const runD = L - lead - 0.3;   // 足先がベースに届くところまで
+      let pos, phase;
+      if (st.back != null) {
+        const k = clamp((v - st.back) / 1000, 0, 1), cur = st.backFrom || (st.backFrom = [p.root.position.x, p.root.position.z]);
+        pos = [lerp(cur[0], S[0], k), lerp(cur[1], S[1], k)]; phase = "back";
+      } else if (v < st.startV) { pos = S; phase = "lead"; }
+      else {
+        const u = clamp((v - st.startV) / Math.max(300, st.arriveV - st.startV), 0, 1);
+        const a = 0.22, f = u < a ? u * u / (2 * a * (1 - a / 2)) : (u - a / 2) / (1 - a / 2);
+        pos = [S[0] + dir[0] * runD * f, S[1] + dir[1] * runD * f];
+        phase = runD * (1 - f) < 2.6 ? (u >= 1 ? "down" : "slide") : "run";
+      }
+      const prev = st.last || pos;
+      p.root.position.x = pos[0]; p.root.position.z = pos[1];
+      if (phase === "lead") {
+        p.root.rotation.x = 0; p.root.position.y = 0;
+        Poses.apply(p, LEAD_POSE, false, { ry: st.face });
+        // 投手が足を上げる前に小さく横へ（シャッフル）
+        const sh = Math.sin(v / 140) * 0.05; p.root.position.x += dir[0] * sh; p.root.position.z += dir[1] * sh;
+      } else if (phase === "run" || phase === "back") {
+        p.root.rotation.x = 0; p.root.position.y = 0;
+        pose(p, pos[0] - prev[0] + (phase === "run" && pos[0] === prev[0] && pos[1] === prev[1] ? dir[0] * 1e-3 : 0), pos[1] - prev[1], 1 / 60, null);
+        if (phase === "run" && v - st.startV < 160) { p.root.rotation.y = Math.atan2(dir[0], dir[1]); p.spine.rotation.x = 0.5; }   // 一歩目：低い姿勢で踏み出す
+      } else {
+        // 足からスライディング：体を後ろへ倒し、前の足を伸ばして、後ろの足は折りたたむ
+        const into = clamp((Math.hypot(pos[0] - Bt[0], pos[1] - Bt[1]) - 0.3) / 2.3, 0, 1);
+        const kk = smooth(1 - into);
+        Poses.apply(p, Poses.lerp(Poses.RUN0 || {}, SLIDE_POSE, kk), false, { ry: Math.atan2(dir[0], dir[1]) });
+        p.root.rotation.x = -1.3 * kk;
+        p.root.position.y = 0.03 * kk;
+        if (phase === "down" && st.outShown == null && v > Math.max(st.arriveV, st.tagV) + 450 && !(st.plan.truth)) {
+          // セーフ：立ち上がる
+          const k2 = smooth(clamp((v - Math.max(st.arriveV, st.tagV) - 450) / 400, 0, 1));
+          p.root.rotation.x = -1.3 * (1 - k2); Poses.apply(p, Poses.lerp(SLIDE_POSE, {}, k2), false, { ry: Math.atan2(dir[0], dir[1]) });
+        }
+      }
+      st.last = pos;
+      // --- 守備 ---
+      const C = fielders.C, cv = st.cover;
+      if (C && st.go && v >= st.catchT - 60 && st.back == null) {
+        C.root.setEnabled(true);
+        const face = Math.atan2(Bt[0] - C.home.x, Bt[1] - C.home.z), F = Poses.FIELD;
+        C.root.position.set(C.home.x, 0, C.home.z);
+        const t0 = st.catchT + st.plan.posPen * 1000, tr = st.throwV;
+        if (v < t0 + 60) { standStill(C); C.root.rotation.y = 0; crouch(C, 1); }
+        else {
+          const k = clamp((v - t0) / Math.max(200, tr + 200 - t0), 0, 1);
+          // 立ち上がりながら耳の後ろへ持ち替え→投げる→振り抜く（投げる瞬間が tr）
+          const kr = (tr - t0) / Math.max(200, tr + 200 - t0);
+          const q = k < kr ? Poses.sample([[0, F.gather], [1, F.cock]], k / kr) : Poses.sample([[0, F.cock], [0.2, F.release], [1, F.follow]], (k - kr) / (1 - kr));
+          Poses.apply(C, q, C.lefty, { ry: face });
+          if (k < kr * 0.5) C.hips.position.y -= 0.3 * (1 - k / (kr * 0.5)) * (C.legK || 1);
+        }
+      }
+      if (cv && st.back == null) {
+        // ベースカバー：投球が本塁を通るころ走り出し、ベースをまたいで捕手の方を向く
+        const tgt = st.from === 0 ? [Bt[0] - 0.15, Bt[1] + 0.35] : [Bt[0] - 0.35, Bt[1] - 0.05];
+        const t1 = st.catchT - 150, t2 = Math.min(st.ballV - 200, t1 + 1400);
+        const k = smooth(clamp((v - t1) / Math.max(300, t2 - t1), 0, 1));
+        const hx = cv.home.x, hz = cv.home.z;
+        const cx = lerp(hx, tgt[0], k), cz = lerp(hz, tgt[1], k);
+        const pr = cv._sl || [hx, hz];
+        cv.root.position.set(cx, 0, cz);
+        const faceHome = Math.atan2(-cx, -cz);
+        if (v < t1) { /* 構えのまま */ }
+        else if (k < 1) pose(cv, cx - pr[0], cz - pr[1], 1 / 60, null);
+        cv._sl = [cx, cz];
+        if (k >= 1 && st.go) {
+          const arm = cv.arms[cv.gloveArm], side = cv.gloveArm === 0 ? -1 : 1;
+          if (v < st.ballV) {
+            standStill(cv); crouch(cv, 0.3); cv.root.rotation.y = faceHome;
+            for (const n of [cv.root, cv.hips, cv.spine, cv.chest, arm.sh.parent, arm.sh]) n.computeWorldMatrix(true);
+            const ch = cv.chest.getAbsolutePosition();
+            solveArm(cv, arm, ch.add(V(-Math.sin(faceHome) * -0.35, 0.05, Math.cos(faceHome) * 0.35)), V(side * 0.6, -1, 0.2));
+          } else {
+            // 捕って、走者の足が来るベースの前へグラブを下ろす
+            const kt = smooth(clamp((v - st.ballV) / Math.max(120, st.tagV - st.ballV), 0, 1));
+            const toR = Math.atan2(-dir[0], -dir[1]);
+            cv.root.rotation.y = lerp(faceHome, toR, kt * 0.6);
+            Poses.apply(cv, Poses.lerp({}, TAG_POSE, kt), cv.lefty, { ry: cv.root.rotation.y });
+            for (const n of [cv.root, cv.hips, cv.spine, cv.chest, arm.sh.parent, arm.sh]) n.computeWorldMatrix(true);
+            const hiT = V(cx, 1.15, cz).add(V(Math.sin(faceHome) * 0.45, 0, Math.cos(faceHome) * 0.45));
+            const loT = V(Bt[0] - dir[0] * 0.5, 0.14, Bt[1] - dir[1] * 0.5);
+            const sh = arm.sh.getAbsolutePosition();
+            let tg = B.Vector3.Lerp(hiT, loT, kt), vv = tg.subtract(sh); const reach = 0.62 * (cv.bodyK ? cv.bodyK.a : 1);
+            if (vv.length() > reach) { vv.scaleInPlace(reach / vv.length()); tg = sh.add(vv); }
+            solveArm(cv, arm, tg, V(side * 0.6, -1, 0.2));
+          }
+        }
+      }
+      // --- 送球の球 ---
+      if (st.go && st.back == null && C && v >= st.throwV && v < st.ballV + 40) {
+        const k = clamp((v - st.throwV) / Math.max(150, st.ballV - st.throwV), 0, 1);
+        const from = V(C.home.x, 1.75, C.home.z + 0.3);
+        const tgt = cv ? V(cv.root.position.x + Math.sin(cv.root.rotation.y) * 0.45, 1.1, cv.root.position.z + Math.cos(cv.root.rotation.y) * 0.45) : V(Bt[0], 1.1, Bt[1]);
+        const P = B.Vector3.Lerp(from, tgt, k); P.y += 1.2 * 4 * k * (1 - k) * (st.L > 30 ? 1 : 0.7);
+        sBall.position.copyFrom(P); sBall.setEnabled(true);
+      } else if (sBall && v >= st.ballV + 40 && cv && st.go) {
+        // グラブの中
+        const arm = cv.arms[cv.gloveArm]; arm.hand.computeWorldMatrix(true);
+        sBall.position.copyFrom(arm.hand.getAbsolutePosition()); sBall.setEnabled(true);
+      }
+      // --- カメラ：捕手が捕ったら塁の方へ寄り、送球を追ってタッチを見せる ---
+      if (st.go && st.back == null && v >= st.catchT - 40) {
+        // 走路の真横（内野側）から見る
+        const perp = [-dir[1], dir[0]];
+        const near = V(Bt[0] + perp[0] * 9.5 - dir[0] * 1.5, 3.4, Bt[1] + perp[1] * 9.5 - dir[1] * 1.5);
+        if (st.replay) setCam("steal", V(Bt[0] + perp[0] * 4.2 - dir[0] * 0.6, 1.3, Bt[1] + perp[1] * 4.2 - dir[1] * 0.6), V(Bt[0] - dir[0] * 0.5, 0.35, Bt[1] - dir[1] * 0.5), 2.2, 0.62);
+        else if (v < st.throwV) setCam("steal", V(Bt[0] * 0.25, 6.5, -8), V(lerp(0, Bt[0], 0.75), 0.8, lerp(0, Bt[1], 0.75)), 1.2, 0.62);
+        else {
+          const k = clamp((v - st.throwV) / Math.max(200, st.ballV - st.throwV), 0, 1);
+          const tg = sBall && sBall.isEnabled() && v < st.ballV ? B.Vector3.Lerp(sBall.position, V(Bt[0], 0.6, Bt[1]), 0.5 + 0.5 * k) : V(Bt[0] - dir[0] * 0.8, 0.5, Bt[1] - dir[1] * 0.8);
+          setCam("steal", B.Vector3.Lerp(V(Bt[0] * 0.25, 6.5, -8), near, smooth(k)), tg, 1.6, lerp(0.62, 0.55, k));
+        }
+      }
+      // --- 終わり ---
+      if (st.go && v > st.tEnd + (st.replay ? 400 : 0)) {
+        const d = st.done; st.done = null;
+        if (d) d();
+      }
+    }
+    scene.onBeforeRenderObservable.add(() => { if (steal) stealTick(); });
+
     function setFielderNames(map) { for (const k in fielders) fielders[k].name = map[k] || ""; }
 
     battingCam(true);
     return {
-      kind: "3d", busy: () => flying, foulFx, previewPath, setTeams, setBatter, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames, miniState,
+      kind: "3d", busy: () => flying, foulFx, stealStart, stealFinish, stealCancel, stealClear, debugSteal(v) { if (steal) { steal.vNow = v; steal.lastNow = performance.now(); steal.freeze = true; } }, previewPath, setTeams, setBatter, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames, miniState,
       updateScoreboard: info => stadium.drawScoreboard(info),
       resize: onResize, isFlying: () => flying,
       squareBunt,
