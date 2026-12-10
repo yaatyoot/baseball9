@@ -311,9 +311,18 @@
       // 狙いからのずれ（ゾーンの半分の幅が1）。自分で投げるとき（gauge あり）は狙いどおりに行きやすく（制球力50で約0.3、80で約0.18）
       // CPUの投球は、四球や三振の数を実際に合わせた従来のずれ（制球力50で約0.58）
       const calm = this.calm && this.calm.pid === p.id ? K.calmK : 1;   // マウンドへ行った後は少し制球が良くなる
-      const sd = (gauge != null ? (K.ctl0 + (100 - p.control) * K.ctlK + tired * 0.009) * g : (0.2 + (100 - p.control) * 0.0075 + tired * 0.012)) * calm;
-      const x = sel.tx + R.n() * sd;
-      const y = sel.ty + R.n() * sd;
+      let x, y;
+      if (gauge != null) {
+        // 自分で投げるとき：狙いの枠（aimHalf、制球力で大きさが変わる）のほぼ中に行く
+        const h = this.aimHalf(p) * g;
+        const lim = v => Math.max(-h * 1.1, Math.min(h * 1.1, v));
+        x = sel.tx + lim(R.n() * h * 0.5);
+        y = sel.ty + lim(R.n() * h * 0.5);
+      } else {
+        const sd = (0.2 + (100 - p.control) * 0.0075 + tired * 0.012) * calm;
+        x = sel.tx + R.n() * sd;
+        y = sel.ty + R.n() * sd;
+      }
       const sign = p.throws === "左" ? -1 : 1;
       const speed = Math.round(p.velo + ptype.spd - tired * 0.12 + R.n() * 1.2);
       return {
@@ -492,6 +501,17 @@
       return res;
     }
 
+    // 自分で投げるときの狙いの枠の半分の大きさ（ゾーンの半幅＝1）。
+    // 制球 S（95）で9分割した1枠の面積の4分の1（一辺1/3）、G（10）でゾーンがほぼ埋まる（一辺1.8）。疲れると広がり、マウンドへ行った後は狭まる
+    aimHalf(p) {
+      p = p || this.pitcher;
+      const c = Math.max(0, Math.min(100, p.control));
+      let h = 0.9 - (c - 10) / 85 * (0.9 - 1 / 6);
+      h = Math.max(0.15, Math.min(0.92, h));
+      h *= 1 + this.tiredness(p) * 0.012;
+      if (this.calm && this.calm.pid === p.id) h *= K.calmK;
+      return h;
+    }
     // マウンドへ行く（タイム）：1試合 K.visitMax 回まで。投手は次の3人の間、少し落ち着く（制球が良くなる）
     visitsLeft(side) { this.visits = this.visits || [0, 0]; return K.visitMax - this.visits[side]; }
     moundVisit(side) {

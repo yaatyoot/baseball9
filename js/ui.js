@@ -250,7 +250,19 @@
           ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.stroke(); ctx.restore();
         }
       }
-      const p = z2s(ui.aim.x, ui.aim.y); drawBallIcon(p.x, p.y, Math.max(7, E.BALL_R * c.sx * 1.15), 1);
+      // 狙いの枠：制球力が高いほど小さい（球はほぼこの中に行く）
+      const p = z2s(ui.aim.x, ui.aim.y);
+      let br = Math.max(7, E.BALL_R * c.sx * 1.15);
+      if (G && G.aimHalf) {
+        const h = G.aimHalf(), hw = h * c.sx, hh = h * c.sy;
+        br = Math.min(br, Math.max(3.5, Math.min(hw, hh) * 0.6));   // 枠が小さいときはボールの絵も小さく（枠が見えるように）
+        ctx.save();
+        ctx.fillStyle = "rgba(252,216,0,.22)"; ctx.fillRect(p.x - hw, p.y - hh, hw * 2, hh * 2);
+        drawBallIcon(p.x, p.y, br, 1);
+        ctx.lineWidth = 3; ctx.strokeStyle = "#000"; ctx.strokeRect(p.x - hw, p.y - hh, hw * 2, hh * 2);
+        ctx.lineWidth = 2; ctx.strokeStyle = "#fcd800"; ctx.strokeRect(p.x - hw, p.y - hh, hw * 2, hh * 2);
+        ctx.restore();
+      } else drawBallIcon(p.x, p.y, br, 1);
     }
     // 打つとき：相手の変化球が最後に来る場所（黄色い輪、だんだん濃く）
     if (ui.incoming && !inPlay) {
