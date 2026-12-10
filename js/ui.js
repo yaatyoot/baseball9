@@ -477,7 +477,7 @@
     ui.idle = false;
     if (token !== runToken) return;
     const pt = G.preparePitch(sel);
-    const windup = 950;
+    const windup = 1250;   // 投球動作（足を上げてから投げるまで）。参考動画の実際の投球に合わせて長め
     const arrive = view ? view.throwPitch(pt, G.pitcher.throws, windup) : performance.now() + windup + pt.flight;
     if (window.SFX) setTimeout(() => SFX.pitch(), Math.max(0, arrive - pt.flight - performance.now() - 60));
     startStealView(pt, windup);
@@ -550,7 +550,7 @@
     ui.showAim = false;
     $("#hint").textContent = "";
     const pt = G.preparePitch({ type: ui.pitchSel, tx: ui.aim.x, ty: ui.aim.y }, 1);
-    const windup = 800;
+    const windup = 1150;
     const arrive = view ? view.throwPitch(pt, G.pitcher.throws, windup) : performance.now() + windup + pt.flight;
     if (window.SFX) setTimeout(() => SFX.pitch(), Math.max(0, arrive - pt.flight - performance.now() - 60));
     startStealView(pt, windup);

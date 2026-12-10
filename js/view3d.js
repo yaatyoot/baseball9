@@ -547,14 +547,15 @@ void main(void) {
         const lefty = side > 0, P = Poses.PITCH;
         const base = { ry: Math.PI, x: pitcher.home ? pitcher.home.x : 0, z: pitcher.home ? pitcher.home.z : MOUND };
         // 着地からリリースまでは一瞬（実際は約0.15秒）
-        const keys = [[0, P.rest], [0.12, P.set], [0.3, P.set], [0.52, P.lift], [0.6, P.lift], [0.78, P.stride], [0.9, P.footContact], [0.96, P.layback], [1, P.release]];
-        const follow = [[0, P.release], [0.3, P.follow], [0.75, P.field]];
+        // 参考動画（実際の投球）に合わせて：足を高く上げて一瞬止まり、大きく踏み出して、頭の上から投げる
+        const keys = [[0, P.rest], [0.1, P.set], [0.24, P.set], [0.48, P.lift], [0.62, P.lift], [0.8, P.stride], [0.9, P.footContact], [0.955, P.layback], [1, P.release]];
+        const follow = [[0, P.release], [0.16, P.follow], [0.45, P.followHold], [0.75, P.field]];
         const tok = ++pitchPoseToken;
-        const pose = k => { if (tok !== pitchPoseToken) return; if (dbgK != null) k = dbgK; Poses.apply(pitcher, Poses.sample(keys, k), lefty, base); };
+        const pose = k => { if (tok !== pitchPoseToken) return; if (dbgK != null) k = dbgK; if (k > 1) { Poses.apply(pitcher, Poses.sample(follow, k - 1), lefty, base); return; } Poses.apply(pitcher, Poses.sample(keys, k), lefty, base); };
         dbgPitchPose = pose;
         anim(windup, pose, false)
-          .then(() => anim(750, k => { if (tok === pitchPoseToken && !flying) Poses.apply(pitcher, Poses.sample(follow, k * 0.75), lefty, base); }, false))
-          .then(() => wait(900))
+          .then(() => anim(1050, k => { if (tok === pitchPoseToken && !flying) Poses.apply(pitcher, Poses.sample(follow, k * 0.75), lefty, base); }, false))
+          .then(() => wait(600))
           .then(() => anim(500, k => { if (tok === pitchPoseToken && !flying) Poses.apply(pitcher, Poses.lerp(P.field, P.rest, k), lefty, base); }, false));
       }
       batterPrep(windup);
