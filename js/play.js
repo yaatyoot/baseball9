@@ -226,18 +226,31 @@
       marks.push({ t, base, out: called, x: BASE[base % 4][0], z: BASE[base % 4][1] });
       return called;
     }
+    // 中継：中継の野手が実際に立っている（間に合う）位置へ投げ、その野手が捕ってから次へ投げる。
+    // 以前は送球線上の決まった点へ投げていたので、野手がまだ着いていないとボールだけが先に届いてずれて見えた
     function throwBall(fromK, from, toK, to, t0, cutK) {
       const f = F[fromK], d = d2(from, to);
       let tt = tThrow(f.ts, d);
       let via = null;
-      if (d > 62 && cutK) {
-        const c = F[cutK];
-        const cp = [from[0] + (to[0] - from[0]) * 0.58, from[1] + (to[1] - from[1]) * 0.58];
-        const t2 = tThrow(f.ts, d2(from, cp)) + 0.38 + tThrow(c.ts, d2(cp, to));
-        if (t2 < tt) { tt = t2; via = { k: cutK, p: cp, t: t0 + tThrow(f.ts, d2(from, cp)) }; }
+      if (d > 62 && cutK && cutK !== fromK) {
+        const c = F[cutK], lk = lastKey(c);
+        const cur = [lk[1], lk[2]];
+        // 今いる（向かっている）位置から送球線へいちばん近い点（送球の4〜7割の所）
+        const vx = to[0] - from[0], vz = to[1] - from[1];
+        const u = clamp(((cur[0] - from[0]) * vx + (cur[1] - from[1]) * vz) / (d * d), 0.4, 0.7);
+        const cp = [from[0] + vx * u, from[1] + vz * u];
+        const cArr = Math.max(t0, lk[0]) + travel(c, d2(cur, cp));   // 中継の野手がそこに着く時刻
+        const tIn = Math.max(t0 + tThrow(f.ts, d2(from, cp)), cArr);
+        const t2 = tIn - t0 + 0.38 + tThrow(c.ts, d2(cp, to));
+        if (t2 < tt) {
+          tt = t2;
+          fMove(cutK, t0, cp);
+          fHold(cutK, tIn + 0.4);
+          via = { k: cutK, p: cp, t: tIn };
+        }
       }
       const t1 = t0 + tt;
-      if (via) { throws.push({ t0, t1: via.t, from, to: via.p }); throws.push({ t0: via.t + 0.33, t1, from: via.p, to }); }
+      if (via) { throws.push({ t0, t1: via.t, from, to: via.p, recv: via.k }); throws.push({ t0: via.t + 0.33, t1, from: via.p, to, by: via.k }); }
       else throws.push({ t0, t1, from, to });
       return { t1, via };
     }
@@ -466,11 +479,18 @@
       if (B === 3) return ch === "3B" ? (ch === "SS" ? "P" : "SS") : "3B";
       return ch === "C" ? "P" : "C";
     }
+    // ベースに入る野手と着く時刻。既に動いている野手（打球を追った一塁手など）は今の行き先から数え、
+    // 間に合わないときは別の野手（一塁なら投手）が入る。ボールだけが誰もいない塁へ届くのを防ぐ
     function coverArrive(B, ch) {
-      const k = coverer(B, ch), f = F[k];
       const bp = BASE[B % 4];
-      // 既に動いていれば最後の位置から
-      return { k, t: (k === "P" ? 0.45 : 0.25) + travel(f, d2(f.home, bp)) };
+      const est = k => {
+        const f = F[k], lk = lastKey(f), t0 = k === "P" ? 0.45 : 0.25;
+        return f.keys.length > 1 && f.busyUntil ? Math.max(t0, lk[0]) + travel(f, d2([lk[1], lk[2]], bp)) : t0 + travel(f, d2(f.home, bp));
+      };
+      let k = coverer(B, ch), t = est(k);
+      const alt = B === 1 ? (k === "P" ? "2B" : "P") : B === 2 ? (k === "SS" ? "2B" : "SS") : B === 3 ? (k === "SS" ? "P" : "SS") : "P";
+      if (alt !== ch && alt !== k) { const ta = est(alt); if (ta < t - 0.3) { k = alt; t = ta; } }
+      return { k, t };
     }
     const throwErrP = (f, d) => clamp(0.01 + (55 - f.arm) * 0.00015 + (55 - f.field) * 0.0001 + (d > 35 ? 0.003 : 0), 0.002, 0.02);
     let throwErr = null;
@@ -565,8 +585,15 @@
           const to = BASE[best.base % 4];
           const cut = best.base === 4 ? (pos[0] < 0 ? "3B" : "1B") : (pos[0] < 0 ? "SS" : "2B");
           const th = throwBall(caught.k, pos, null, to, tReady, deepOF ? cut : null);
-          if (th.via) fMove(th.via.k, 0.4, th.via.p);
           if (best.base === 4) fMove("C", 0.3, [0.3, 0.6]);
+          else {
+            // 塁に入る野手：着く前に球が届かないよう、遅れるときは球の着く時刻を合わせる
+            const ca = coverArrive(best.base, caught.k);
+            if (ca.k !== caught.k) {
+              const arr = fMove(ca.k, 0.3, [to[0] + (to[0] > 0 ? -0.4 : to[0] < 0 ? 0.4 : 0), to[1] - 0.4]);
+              if (arr + 0.05 > th.t1) { th.t1 = arr + 0.05; throws[throws.length - 1].t1 = th.t1; }
+            }
+          }
           notation.push(th.via ? NUM[th.via.k] : null, NUM[best.base === 4 ? "C" : best.base === 1 ? "1B" : best.base === 2 ? (pos[0] < 0 ? "2B" : "SS") : "3B"]);
           if (best.kind === "back") {
             const tRet = rBack(best.r, tc + 0.05, best.r.hold);
@@ -785,7 +812,6 @@
         if (target) {
           const to = BASE[target.B % 4];
           const th = throwBall(ch, P0, null, to, tRel, target.B === 4 ? homeCut : cutK);
-          if (th.via) fMove(th.via.k, 0.3, th.via.p);
           const recv = target.B === 4 ? "C" : target.B === 1 ? "1B" : target.B === 2 ? (P0[0] < 0 ? "2B" : "SS") : "3B";
           fMove(recv, 0.3, [to[0] + 0.4, to[1] - 0.6]);
           if (th.via) notation.push(NUM[th.via.k]);
@@ -808,7 +834,12 @@
             r.base = fb; if (fb === 4) scoreRunner(r, ta);
           }
         } else {
-          throws.push({ t0: tRel, t1: tRel + tThrow(fch.ts, d2(P0, [P0[0] * 0.5, Math.max(38, P0[1] * 0.5)])), from: P0, to: [P0[0] * 0.5, Math.max(38, P0[1] * 0.5)] });
+          // 送る塁がないとき：中継の野手（今いる位置）へ返す。野手が着く前にボールが届かないようにする
+          const ck = ch === cutK ? (cutK === "SS" ? "2B" : "SS") : cutK;
+          const lk = lastKey(F[ck]), cpos = [lk[1], lk[2]];
+          const tIn = Math.max(tRel + tThrow(fch.ts, d2(P0, cpos)), lk[0]);
+          fHold(ck, tIn + 0.5);
+          throws.push({ t0: tRel, t1: tIn, from: P0, to: cpos, recv: ck });
           for (const r of order) {
             const B = plan1.get(r);
             const ta = rKeysTo(r, st[r.key].t, st[r.key].s, B);
