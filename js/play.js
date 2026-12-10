@@ -545,8 +545,10 @@
           const isLiner = kindName === "ライナー";
           let hold;
           if (isLiner) hold = r.s;                              // ライナーは飛び出さない
-          else if (r.key === 3 && dist > 50) hold = 0;          // タッチアップの構え
-          else if (r.key === 2 && dist > 75) hold = 0;
+          // タッチアップの構え：三塁走者は外野へのフライ、二塁走者は深いフライ、一塁走者はフェンス際の大飛球で
+          else if (r.key === 3 && (deepOF || dist > 40)) hold = 0;
+          else if (r.key === 2 && deepOF && dist > 62) hold = 0;
+          else if (r.key === 1 && deepOF && dist > 92) hold = 0;
           else hold = r.key === 1 && deepOF ? 9 : r.key === 2 && deepOF ? 7 : r.s;
           rHoldPos(r, Math.max(0.5, Math.min(tc - 0.2, 0.5 + Math.abs(hold - r.s) / r.v)), hold);
           r.hold = hold;
@@ -569,8 +571,10 @@
           if (nb <= 3 && run.some(o => o !== r && o.base === nb && !o.tagGo)) continue;
           const ta = tc + 0.12 + BD / r.v;
           const tb = tReady + Math.min(tThrow(f.ts, d2(pos, BASE[nb % 4])), d2(pos, BASE[nb % 4]) > 62 ? tThrow(f.ts, d2(pos, BASE[nb % 4]) * 0.58) + 0.38 + tThrow(34, d2(pos, BASE[nb % 4]) * 0.42) : 99);
-          const need = nb === 4 ? 0.15 + rnd() * 0.3 : 0.55 + rnd() * 0.3;
-          if (ta + need < tb) { r.tagGo = true; tagGo.push({ r, ta, tb, nb }); }
+          // 際どくても行く：本塁は少し不利でも勝負（タッチの分 0.1 秒を含めて見積もる）。三塁・二塁はやや慎重
+          const sl = (tb + 0.1) - ta;   // ＋ならセーフの見込み
+          const need = (nb === 4 ? (outs0 === 0 ? -0.1 : -0.25) : nb === 3 ? (outs0 === 1 ? 0.05 : 0.15) : 0.2) + (rnd() - 0.5) * 0.2;
+          if (sl > need) { r.tagGo = true; tagGo.push({ r, ta, tb, nb }); }
         }
         // 守備：一番アウトにしやすい所へ投げる
         let best = null;
