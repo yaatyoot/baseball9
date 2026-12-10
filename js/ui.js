@@ -224,8 +224,9 @@
       ctx.fillStyle = "#b5835a"; ctx.beginPath(); ctx.ellipse(r.width / 2, r.height * 0.3, 28, 8, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#fff"; ctx.fillRect(r.width / 2 - 6, r.height * 0.24, 12, 22);
     }
-    // 投球：ゾーンと狙い
-    if (ui.showAim) {
+    // ストライクゾーン：打撃・投球の画面では出しっぱなし（打球の画面では隠す）
+    const inPlay = view && view.busy && view.busy();
+    if (!inPlay) {
       ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 1.5;
       ctx.strokeRect(c.x - c.sx, c.y - c.sy, c.sx * 2, c.sy * 2);
       ctx.strokeStyle = "rgba(255,255,255,0.3)"; ctx.lineWidth = 1;
@@ -233,11 +234,9 @@
         ctx.beginPath(); ctx.moveTo(c.x + t * c.sx, c.y - c.sy); ctx.lineTo(c.x + t * c.sx, c.y + c.sy); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(c.x - c.sx, c.y + t * c.sy); ctx.lineTo(c.x + c.sx, c.y + t * c.sy); ctx.stroke();
       }
-      const p = z2s(ui.aim.x, ui.aim.y);
-      ctx.strokeStyle = "#ffcc33"; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(6, c.sx * 0.28), 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(p.x - 7, p.y); ctx.lineTo(p.x + 7, p.y); ctx.moveTo(p.x, p.y - 7); ctx.lineTo(p.x, p.y + 7); ctx.stroke();
     }
+    // 投球の狙い：ボールの絵
+    if (ui.showAim) { const p = z2s(ui.aim.x, ui.aim.y); drawBallIcon(p.x, p.y, Math.max(7, E.BALL_R * c.sx * 1.15), 1); }
     // 3Dが使えない時のボール
     if (!view && ui.ball2d) {
       const bb = ui.ball2d, now = performance.now();
@@ -248,11 +247,10 @@
         ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(sx + (e.x - sx) * k, sy + (e.y - sy) * k, 2 + 6 * k, 0, Math.PI * 2); ctx.fill();
       }
     }
-    // 直前の球の到達点（投球中のみ）
-    if (ui.lastPitch && performance.now() < ui.lastPitchUntil && mode === "manual" && ui.showAim) {
-      const p = z2s(ui.lastPitch.x, ui.lastPitch.y);
-      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.fillStyle = "rgba(255,255,255,.35)";
-      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, E.BALL_R * c.sx), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 直前の球の到達点：ボールの絵を出して、だんだん消す（約1.8秒）
+    if (ui.lastPitch && !inPlay) {
+      const age = performance.now() - ui.lastPitchAt;
+      if (age >= 0 && age < 1800) { const p = z2s(ui.lastPitch.x, ui.lastPitch.y); drawBallIcon(p.x, p.y, Math.max(5, E.BALL_R * c.sx), 1 - age / 1800); }
     }
     // 打球中の選手名
     if (view) {
@@ -269,6 +267,16 @@
     requestAnimationFrame(drawOverlay);
   }
   requestAnimationFrame(drawOverlay);
+  // ボールの絵（白い球、黒い縁、赤い縫い目）
+  function drawBallIcon(x, y, r, alpha) {
+    ctx.save(); ctx.globalAlpha = alpha;
+    ctx.fillStyle = "#fcfcfc"; ctx.strokeStyle = "#000"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "#f83800"; ctx.lineWidth = Math.max(1, r * 0.16);
+    ctx.beginPath(); ctx.arc(x - r * 1.25, y, r * 0.95, -0.75, 0.75); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x + r * 1.25, y, r * 0.95, Math.PI - 0.75, Math.PI + 0.75); ctx.stroke();
+    ctx.restore();
+  }
   function FONT(px, w) { return RETRO_UI ? `${px + 2}px "DotGothic16", monospace` : `${w || "bold"} ${px}px -apple-system, sans-serif`; }
   function drawMini(ctx, ms) {
     const B45 = 19.4;
@@ -505,7 +513,7 @@
     if (!res) return;
     if (cpuBat && view && (res.call === "swstrike" || res.call === "foul" || res.call === "inplay")) view.swing("normal", { atImpact: true });
     ui.ball2d = null;
-    ui.lastPitch = { x: pt.x, y: pt.y }; ui.lastPitchUntil = performance.now() + 1400;
+    ui.lastPitch = { x: pt.x, y: pt.y }; ui.lastPitchAt = performance.now();
     ui.lastSpeed = `${pt.speed}km`;
     const sub = `${pt.type} ${pt.speed}km`;
     let main = { ball: "ボール", strike: "ストライク", swstrike: "空振り", foul: "ファウル", hbp: "死球", bunt: "バント" }[res.call] || "";

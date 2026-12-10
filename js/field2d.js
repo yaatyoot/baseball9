@@ -26,6 +26,8 @@
     stage.insertBefore(cv, stage.querySelector("#ov") || null);
     const ctx = cv.getContext("2d");
     let W = 448, bg = null, cam = null, parkKey = null;
+    const ZOOM = 1.6;   // 球場全体の絵をこの倍率で持ち、打球を追って見える範囲を動かす
+    let BW = W * ZOOM, BH = H * ZOOM, off = [0, 0];
 
     // ---- 斜め上からの見え方（本塁の後ろ上空から、球場全体が収まるように合わせる） ----
     function makeCam(fenceDist) {
@@ -39,8 +41,8 @@
       for (let i = 0; i <= 12; i++) { const a = -Math.PI / 4 + i / 12 * Math.PI / 2, d = fenceDist(a) + 14; pts.push([Math.sin(a) * d, 12, Math.cos(a) * d]); }
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
       for (const p of pts) { const q = raw(...p); x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
-      const sc = Math.min((W - 8) / (x1 - x0), (H - 10) / (y1 - y0));
-      const ox = W / 2 - (x0 + x1) / 2 * sc, oy = H / 2 + (y0 + y1) / 2 * sc;
+      const sc = Math.min((BW - 8) / (x1 - x0), (BH - 10) / (y1 - y0));
+      const ox = BW / 2 - (x0 + x1) / 2 * sc, oy = BH / 2 + (y0 + y1) / 2 * sc;
       return { P: (x, y, z) => { const q = raw(x, y, z); return [ox + q[0] * sc, oy - q[1] * sc, q[2]]; }, sc };
     }
 
@@ -49,9 +51,9 @@
       const fenceDist = park.fenceDist, FH = park.fenceH || 4;
       cam = makeCam(fenceDist);
       const P = cam.P;
-      bg = document.createElement("canvas"); bg.width = W; bg.height = H;
+      bg = document.createElement("canvas"); bg.width = BW; bg.height = BH;
       const g = bg.getContext("2d");
-      g.fillStyle = night ? "#000000" : "#3cbcfc"; g.fillRect(0, 0, W, H);
+      g.fillStyle = night ? "#000000" : "#3cbcfc"; g.fillRect(0, 0, BW, BH);
       const poly = (pts, col) => { g.fillStyle = col; g.beginPath(); pts.forEach((p, i) => { const q = P(p[0], p[1] || 0, p[2]); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath(); g.fill(); };
       const arc = (a0, a1, n, fn) => { const o = []; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; o.push(fn(a)); } return o; };
       // 外野スタンド（フェンスの外に、奥ほど高く）と内野スタンド
@@ -135,9 +137,12 @@
       const r = stage.getBoundingClientRect();
       const W2 = Math.max(256, Math.round(H * (r.width / Math.max(1, r.height))));
       const key = info.park.key + (info.night ? "n" : "d") + W2;
-      if (key !== parkKey || !bg) { W = W2; cv.width = W; cv.height = H; drawBackground(info.park, info.night); parkKey = key; }
+      if (key !== parkKey || !bg) { W = W2; BW = Math.round(W * ZOOM); BH = Math.round(H * ZOOM); cv.width = W; cv.height = H; drawBackground(info.park, info.night); parkKey = key; }
       cv.style.display = "block";
-      const P = cam.P;
+      // 見える範囲：打球（と影の間）を中心に、なめらかに追う。はじめは本塁〜内野
+      const clampOff = (x, y) => [Math.max(0, Math.min(BW - W, x)), Math.max(0, Math.min(BH - H, y))];
+      { const h = cam.P(0, 0, 14); off = clampOff(h[0] - W / 2, h[1] - H * 0.55); }
+      const P = (x, y, z) => { const q = cam.P(x, y, z); return [q[0] - off[0], q[1] - off[1], q[2]]; };
       const fk = Object.keys(A.fielders);
       const lastF = {}, lastR = [];
       let t0 = null, tPrev = 0, frameN = 0;
@@ -146,9 +151,10 @@
         const step = now => {
           if (t0 == null) t0 = now;
           const t = Math.min(A.dur, (now - t0) / 1000 * speed);
-          ctx.drawImage(bg, 0, 0);
           frameN++;
           const bq = at(A.ball, t, 3);
+          { const g0 = cam.P(bq[0], 0, bq[2]), g1 = cam.P(bq[0], Math.max(0, bq[1]) * 0.5, bq[2]); const tg = clampOff((g0[0] + g1[0]) / 2 - W / 2, (g0[1] + g1[1]) / 2 - H * 0.52); off[0] += (tg[0] - off[0]) * 0.12; off[1] += (tg[1] - off[1]) * 0.12; }
+          ctx.drawImage(bg, -Math.round(off[0]), -Math.round(off[1]));
           // 選手（奥から順に描く）
           const items = [];
           for (const k of fk) {

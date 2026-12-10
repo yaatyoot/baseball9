@@ -776,7 +776,7 @@ void main(void) {
 
     battingCam(true);
     return {
-      kind: "3d", setTeams, setBatter, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames, miniState,
+      kind: "3d", busy: () => flying, setTeams, setBatter, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames, miniState,
       updateScoreboard: info => stadium.drawScoreboard(info),
       resize: onResize, isFlying: () => flying,
       squareBunt,
