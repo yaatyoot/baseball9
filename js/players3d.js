@@ -690,7 +690,7 @@
       const hips = N.hips, hipY = hips.position.y;
       const legs = ["L", "R"].map(sfx => ({ thigh: N["thigh" + sfx], knee: N["knee" + sfx], foot: N["foot" + sfx] }));
       const shY = MP.shR[1];
-      return { root, hips, spine, chest, head, legs, arms, gloveArm: opts.glove ? gloveArm : -1, throwArm: gloveArm === 0 ? 1 : 0, lefty: gloveArm === 1, fist: (i, k) => fist(arms[i], k), bodyK: { y: shY / 1.434, a: CHIBI.on ? CHIBI.arm : 1 }, name: p ? p.name : "", en: p ? p.en || "" : "", pid: p ? p.id : null, build: { s, g }, hipY, hipX: Math.abs(legs[0].thigh.position.x), legK: hipY / 0.95 };
+      return { root, blob, hips, spine, chest, head, legs, arms, gloveArm: opts.glove ? gloveArm : -1, throwArm: gloveArm === 0 ? 1 : 0, lefty: gloveArm === 1, fist: (i, k) => fist(arms[i], k), bodyK: { y: shY / 1.434, a: CHIBI.on ? CHIBI.arm : 1 }, name: p ? p.name : "", en: p ? p.en || "" : "", pid: p ? p.id : null, build: { s, g }, hipY, hipX: Math.abs(legs[0].thigh.position.x), legK: hipY / 0.95 };
     }
     // ファミスタ風の体型（on=false で実際の比率）
     const CHIBI = { on: true, leg: 0.6, torso: 0.78, head: 1.75, arm: 0.8 };

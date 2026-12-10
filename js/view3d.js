@@ -20,7 +20,7 @@
   const BASES = [[0, 0], [B45, B45], [0, 2 * B45], [-B45, B45], [0, 0]]; // 本塁,一,二,三,本塁
   const FIELD_HOME = (root.PlaySim && root.PlaySim.POS) || { P: [0, 18.6], C: [0, -1.0], "1B": [20.5, 24.5], "2B": [10, 35.5], SS: [-10.5, 35.5], "3B": [-19, 23.5], LF: [-33, 80], CF: [0, 94], RF: [33, 80] };
   // ファミコン風の描き方（on=false で通常の解像度）
-  const RETRO = { on: true, w: 256, h: 224 };
+  const RETRO = { on: true, w: 256, h: 224, plX: 2 };   // plX：選手だけ球場の何倍の細かさで描くか
   const NES = [0x7C7C7C, 0x0000FC, 0x0000BC, 0x4428BC, 0x940084, 0xA80020, 0xA81000, 0x881400, 0x503000, 0x007800, 0x006800, 0x005800, 0x004058, 0x000000,
     0xBCBCBC, 0x0078F8, 0x0058F8, 0x6844FC, 0xD800CC, 0xE40058, 0xF83800, 0xE45C10, 0xAC7C00, 0x00B800, 0x00A800, 0x00A844, 0x008888,
     0xF8F8F8, 0x3CBCFC, 0x6888FC, 0x9878F8, 0xF878F8, 0xF85898, 0xF87858, 0xFCA044, 0xF8B800, 0xB8F818, 0x58D854, 0x58F898, 0x00E8D8, 0x787878,
@@ -41,8 +41,9 @@
     // ファミコン風：内部の解像度を約256×224まで落として描き、拡大はドットのまま（CSS の pixelated）
     const setScale = () => {
       if (!RETRO.on) { engine.setHardwareScalingLevel(1 / Math.min(2, window.devicePixelRatio || 1)); return; }
-      const w = canvas.clientWidth || 256, h = canvas.clientHeight || 224;
-      engine.setHardwareScalingLevel(Math.max(1, Math.min(w / RETRO.w, h / RETRO.h)));
+      // 選手は球場の2倍の細かさで描くので、画面は 512×448 相当で作り、球場だけ半分の粗さに落とす
+      const w = canvas.clientWidth || 256, h = canvas.clientHeight || 224, k = RETRO.plX || 1;
+      engine.setHardwareScalingLevel(Math.max(1 / k, Math.min(w / RETRO.w, h / RETRO.h) / k));
     };
     setScale();
     if (RETRO.on) canvas.style.imageRendering = "pixelated";
@@ -66,8 +67,48 @@ void main(void) {
   for (int i = 0; i < ${NES.length / 3}; i++) { vec3 d = a - yuv * pal[i]; float e = d.x * d.x + 2.5 * (d.y * d.y + d.z * d.z); if (e < best) { best = e; bc = pal[i]; } }
   gl_FragColor = vec4(bc, 1.0);
 }`;
-      const pp = new B.PostProcess("nesPal", "nesPal", ["pal"], null, 1.0, cam, B.Texture.NEAREST_SAMPLINGMODE, engine);
+      // 球場：画面の 1/plX の大きさで描いてパレットに合わせる（ここで粗いドットになる）
+      const pp = new B.PostProcess("nesPal", "nesPal", ["pal"], null, 1 / RETRO.plX, cam, B.Texture.NEAREST_SAMPLINGMODE, engine);
       pp.onApply = e => e.setArray3("pal", NES);
+      // 選手（とボール・バット）：別のカメラで画面いっぱいの細かさで描き、上に重ねる
+      if (RETRO.plX > 1) {
+        const PL = 0x10000000;
+        const camPl = new B.FreeCamera("camPl", cam.position.clone(), scene);
+        camPl.layerMask = PL;
+        let plRT = null;
+        const makeRT = () => {
+          if (plRT) { scene.customRenderTargets.splice(scene.customRenderTargets.indexOf(plRT), 1); plRT.dispose(); }
+          plRT = new B.RenderTargetTexture("plRT", { width: engine.getRenderWidth(), height: engine.getRenderHeight() }, scene, false, true, B.Constants.TEXTURETYPE_UNSIGNED_BYTE, false, B.Texture.NEAREST_SAMPLINGMODE);
+          plRT.activeCamera = camPl;
+          plRT.clearColor = new B.Color4(0, 0, 0, 0);
+          plRT.renderListPredicate = m => m.layerMask === PL;
+          scene.customRenderTargets.push(plRT);
+        };
+        makeRT();
+        engine.onResizeObservable.add(() => makeRT());
+        // どのメッシュが選手か：選手の根元（_plRoot）につながっているもの、ボールとバット
+        const isPl = m => { if (m._plFixed != null) return m._plFixed; for (let n = m; n; n = n.parent) if (n._plRoot) return true; return false; };
+        scene.onBeforeRenderObservable.add(() => {
+          for (const m of scene.meshes) { const want = isPl(m) ? PL : 0x0FFFFFFF; if (m.layerMask !== want) m.layerMask = want; }
+          camPl.position.copyFrom(cam.position); camPl.rotation.copyFrom(cam.rotation);
+          if (cam.rotationQuaternion) { camPl.rotationQuaternion = cam.rotationQuaternion.clone(); }
+          camPl.fov = cam.fov; camPl.minZ = cam.minZ; camPl.maxZ = cam.maxZ;
+        });
+        B.Effect.ShadersStore.plMixFragmentShader = `precision highp float;
+varying vec2 vUV; uniform sampler2D textureSampler; uniform sampler2D plSampler; uniform vec3 pal[${NES.length / 3}];
+void main(void) {
+  vec4 bg = texture2D(textureSampler, vUV);
+  vec4 p = texture2D(plSampler, vUV);
+  if (p.a < 0.02) { gl_FragColor = vec4(bg.rgb, 1.0); return; }
+  vec3 c = p.rgb / max(p.a, 0.001);
+  mat3 yuv = mat3(0.299, -0.147, 0.615, 0.587, -0.289, -0.515, 0.114, 0.436, -0.100);
+  vec3 a = yuv * c; float best = 1e9; vec3 bc = c;
+  for (int i = 0; i < ${NES.length / 3}; i++) { vec3 d = a - yuv * pal[i]; float e = d.x * d.x + 2.5 * (d.y * d.y + d.z * d.z); if (e < best) { best = e; bc = pal[i]; } }
+  gl_FragColor = vec4(mix(bg.rgb, bc, p.a > 0.6 ? 1.0 : p.a), 1.0);
+}`;
+        const mixPP = new B.PostProcess("plMix", "plMix", ["pal"], ["plSampler"], 1.0, cam, B.Texture.NEAREST_SAMPLINGMODE, engine);
+        mixPP.onApply = e => { e.setArray3("pal", NES); e.setTexture("plSampler", plRT); };
+      }
       // テクスチャもぼかさずドットのまま（芝の縞の境目に中間色の線が出ないように）
       const crisp = () => scene.textures.forEach(t => { if (t.updateSamplingMode && t.samplingMode !== B.Texture.NEAREST_SAMPLINGMODE) t.updateSamplingMode(B.Texture.NEAREST_SAMPLINGMODE); });
       setTimeout(crisp, 500); setTimeout(crisp, 3000);
@@ -96,13 +137,13 @@ void main(void) {
 
     // ---- 人：players3d.js の選手モデル ----
     const model = PlayerModel.create(scene, null);   // 選手は影を落とさず、足元の丸い影で表す
-    function makePerson(team, home, player, o) { return model.make(Object.assign({ team, home, player }, o || {})); }
+    function makePerson(team, home, player, o) { const p = model.make(Object.assign({ team, home, player }, o || {})); if (p && p.root) p.root._plRoot = true; return p; }
 
     // ---- バット（グリップエンド→細いグリップ→太い打球部） ----
     function makeBat(color) {
       const prof = [[0.0, 0.0], [0.028, 0.0], [0.03, 0.012], [0.016, 0.03], [0.0135, 0.06], [0.0135, 0.3], [0.019, 0.46], [0.029, 0.6], [0.0335, 0.7], [0.034, 0.82], [0.031, 0.845], [0.0, 0.85]];
       const shape = prof.map(([r, y]) => V(r, y, 0));
-      const bmesh = B.MeshBuilder.CreateLathe("bat", { shape, tessellation: 20, sideOrientation: B.Mesh.DOUBLESIDE }, scene);
+      const bmesh = B.MeshBuilder.CreateLathe("bat", { shape, tessellation: 20, sideOrientation: B.Mesh.DOUBLESIDE }, scene); bmesh._plRoot = true;
       const tex = new B.DynamicTexture("batT", { width: 64, height: 256 }, scene, true);
       const c = tex.getContext();
       c.fillStyle = color; c.fillRect(0, 0, 64, 256);
@@ -130,7 +171,7 @@ void main(void) {
       }
       ballTex.update();
     }
-    const ball = B.MeshBuilder.CreateSphere("ball", { diameter: 0.075 * BALL_S, segments: 14 }, scene);   // ドットの画面でも見えるよう大きめ
+    const ball = B.MeshBuilder.CreateSphere("ball", { diameter: 0.075 * BALL_S, segments: 14 }, scene); ball._plRoot = true;   // ドットの画面でも見えるよう大きめ
     const ballM = new B.StandardMaterial("ballM", scene); ballM.diffuseTexture = ballTex; ballM.emissiveColor = new B.Color3(0.35, 0.35, 0.35); ballM.specularColor = new B.Color3(0.2, 0.2, 0.2);
     ball.material = ballM; ball.isVisible = false;
     stadium.addShadowCaster(ball);
@@ -474,7 +515,7 @@ void main(void) {
       let path2 = path;
       if (pitcher) {
         const arm = side > 0 ? pitcher.arms[0] : pitcher.arms[1];
-        if (!handBall) { handBall = B.MeshBuilder.CreateSphere("hb", { diameter: 0.075 * BALL_S, segments: 8 }, scene); handBall.material = ball.material; }
+        if (!handBall) { handBall = B.MeshBuilder.CreateSphere("hb", { diameter: 0.075 * BALL_S, segments: 8 }, scene); handBall._plRoot = true; handBall.material = ball.material; }
         handBall.parent = arm.hand; handBall.position.set(0, -0.075, 0.03); handBall.setEnabled(true);
       }
       const startAt = performance.now() + windup;
@@ -904,7 +945,7 @@ void main(void) {
         go: opt.replay ? true : null, replay: !!opt.replay, vStart: opt.replay ? catchT - 1300 : 0, last: null, done: null, tEnd: null,
       };
       steal.tEnd = Math.max(steal.arriveV, steal.tagV) + 1100;
-      if (!sBall) { sBall = B.MeshBuilder.CreateSphere("sball", { diameter: 0.075 * BALL_S * 1.6, segments: 8 }, scene); sBall.material = ball.material; sBall.renderOutline = true; sBall.outlineColor = new B.Color3(0.05, 0.05, 0.05); sBall.outlineWidth = 0.012; }
+      if (!sBall) { sBall = B.MeshBuilder.CreateSphere("sball", { diameter: 0.075 * BALL_S * 1.6, segments: 8 }, scene); sBall._plRoot = true; sBall.material = ball.material; sBall.renderOutline = true; sBall.outlineColor = new B.Color3(0.05, 0.05, 0.05); sBall.outlineWidth = 0.012; }
       sBall.setEnabled(false);
       stealTick();
       return steal;
@@ -961,10 +1002,11 @@ void main(void) {
         Poses.apply(p, Poses.lerp(Poses.RUN0 || {}, SLIDE_POSE, kk), false, { ry: Math.atan2(dir[0], dir[1]) });
         p.root.rotation.x = -1.3 * kk;
         p.root.position.y = 0.03 * kk;
+        if (p.blob) p.blob.rotation.x = 1.3 * kk;   // 影は地面に平らなまま
         if (phase === "down" && st.outShown == null && v > Math.max(st.arriveV, st.tagV) + 450 && !(st.plan.truth)) {
           // セーフ：立ち上がる
           const k2 = smooth(clamp((v - Math.max(st.arriveV, st.tagV) - 450) / 400, 0, 1));
-          p.root.rotation.x = -1.3 * (1 - k2); Poses.apply(p, Poses.lerp(SLIDE_POSE, {}, k2), false, { ry: Math.atan2(dir[0], dir[1]) });
+          p.root.rotation.x = -1.3 * (1 - k2); if (p.blob) p.blob.rotation.x = 1.3 * (1 - k2); Poses.apply(p, Poses.lerp(SLIDE_POSE, {}, k2), false, { ry: Math.atan2(dir[0], dir[1]) });
         }
       }
       st.last = pos;
