@@ -21,6 +21,8 @@
   };
 
   // ================= 日程 =================
+  // 投手の守備力（データにないので当面は全員50。値を入れれば打球処理に効く）
+  TEAMS.forEach(t => t.players.forEach(p => { if (p.type === "pitcher" && p.field == null) p.field = 50; }));
   const SCHED = Schedule.buildSchedule(TEAMS.map(t => t.key), 24);
   const setup = { team: 0, side: 1, mode: "manual", sp: null, park: store.get("b9.park", "home"), game: clamp(store.get("b9.nextGame", 0), 0, SCHED.length - 1) };
 
@@ -872,7 +874,7 @@
   }
   function openLineups() {
     const block = s => `<div class="grp">${s.team.name}</div>` + s.order.map((o, i) => `<div class="li li2"><span>${i + 1}. ${E.POS_NAME[o.pos]} ${o.player.name}</span><small>${rk("ミ", o.player.meet)} ${rk("パ", o.player.power)} ${rk("走", o.player.speed)} ${rk("肩", o.player.arm)} ${rk("守", o.player.field)} ${rk("捕", o.player.catch)}</small></div>`).join("") +
-      `<div class="li li2"><span>投 ${s.pitcher.name}</span><small>${s.pitcher.velo}km ${rk("制", s.pitcher.control)} ${rk("ス", s.pitcher.stamina)}${skillsHTML(s.pitcher)} ${G.ps(s.pitcher).pc}球</small></div>`;
+      `<div class="li li2"><span>投 ${s.pitcher.name}</span><small>${s.pitcher.velo}km ${rk("制", s.pitcher.control)} ${rk("ス", s.pitcher.stamina)} ${rk("守", s.pitcher.field)}${skillsHTML(s.pitcher)} ${G.ps(s.pitcher).pc}球</small></div>`;
     sheet(`<h3>オーダー</h3>${block(G.side[0])}${block(G.side[1])}`);
   }
 

@@ -42,7 +42,7 @@
 
   // ---- 打球の軌道（空気抵抗・バウンド・転がり・フェンス） ----
   // 調整値（打球の回転と揚力を入れて滞空時間が実際に近くなったので、外野手の出足・走者の判断・クッションの時間を合わせ直した）
-  const C = { drag: 0.007, lift: 0.0174, spinK: 1, side: 0.02, spin0: 300, spinLa: 10, spinSl: 120, ofReact: 1.5, ofV: 6.6, xbMargin: 0.3, caromR: 0.7, caromC: 0.3, runV: 7.35, xfer0: 0.6, xferK: 0.003 };
+  const C = { drag: 0.007, lift: 0.0174, spinK: 1, side: 0.02, spin0: 300, spinLa: 10, spinSl: 120, ofReact: 1.5, ofV: 6.6, xbMargin: 0.3, caromR: 0.7, caromC: 0.3, runV: 7.35, xfer0: 0.6, xferK: 0.003, pReact: 0.45, pReactK: 0.003, pVG: 3.2, pVGK: 0.012, pReach: 0.65, pLiner: 0.25, pLinerK: 0.006 };
   // 打球の回転（rpm）：上がる打球ほど強いバックスピン、ゴロはトップスピン
   const spinOf = la => la >= 4 ? Math.min(3000, C.spin0 + Math.max(0, la - C.spinLa) * C.spinSl) : -600 - (4 - la) * 60;
   // 揚力係数（Sawicki らの近似）：S = 回転の周速 ÷ 球速
@@ -135,9 +135,10 @@
         v: k === "P" ? 6.9 : k === "C" ? 6.5 + speed * 0.018 : (OFS.includes(k) ? C.ofV : 6.3) + speed * 0.026,
         ts: k === "P" ? 32 : 25.5 + arm * 0.16,
         transfer: C.xfer0 - field * C.xferK,   // 捕ってから投げるまで（守備50で約0.45秒）
-        reactG: k === "P" ? 0.45 : k === "C" ? 0.3 : 0.2 + (100 - field) * 0.0018,
-        vG: k === "P" ? 4.0 : 3.0 + speed * 0.012 + field * 0.014,
-        reactA: OFS.includes(k) ? C.ofReact + (100 - field) * 0.0022 : 0.22 + (100 - field) * 0.0016,
+        // 投手は投げ終わりで体勢が崩れているので、反応が遅く横への動きも小さい（守備力で変わる）
+        reactG: k === "P" ? C.pReact + (100 - field) * C.pReactK : k === "C" ? 0.3 : 0.2 + (100 - field) * 0.0018,
+        vG: k === "P" ? C.pVG + field * C.pVGK : 3.0 + speed * 0.012 + field * 0.014,
+        reactA: OFS.includes(k) ? C.ofReact + (100 - field) * 0.0022 : k === "P" ? C.pReact - 0.1 + (100 - field) * C.pReactK : 0.22 + (100 - field) * 0.0016,
         keys: [[0, pos[0], pos[1]]], busyUntil: 0,
       };
       if (bunt && ["P", "C", "1B", "3B"].includes(k)) F[k].reactG = 0.12;
@@ -312,7 +313,7 @@
     function groundChance(k, from, slow) {
       const f = F[k];
       const react = slow ? f.reactG + 0.25 : (OFS.includes(k) ? f.reactA : f.reactG);
-      const reach = OFS.includes(k) ? 1.0 : 0.75;
+      const reach = OFS.includes(k) ? 1.0 : k === "P" ? C.pReach : 0.75;
       let dive = null;
       for (let i = Math.max(1, from); i < pts.length; i++) {
         const [t, x, y, z] = pts[i];
@@ -370,6 +371,9 @@
           let p;
           if (attempt.clean) p = attempt.m > 0.35 ? 0.997 - (55 - f.ctch) * 0.0001 : 0.95 + f.field * 0.0004;
           else p = clamp(0.62 + attempt.m * 1.5 + (f.field - 50) * 0.004, 0, 0.85);
+          // 投手へのライナー：投げ終わりで飛んでくる強い打球は、守備力しだいで捕れる（捕れなければ強襲ヒット）
+          const pLinerShot = attempt.k === "P" && kindName === "ライナー";
+          if (pLinerShot) p = Math.min(p, C.pLiner + f.field * C.pLinerK);
           // フェンス際の好捕
           const inF = Math.hypot(x, z) > fenceDist(angOf(x, z)) - 1;
           if (inF) p *= 0.6;
@@ -379,7 +383,7 @@
             caught = { k: attempt.k, t, p: [x, z], i: attempt.i, dive: !attempt.clean };
             if (!fair(x, z)) { res.type = "foulout"; }
           } else {
-            if (attempt.clean && attempt.m > 0) {
+            if (attempt.clean && attempt.m > 0 && !pLinerShot) {
               // 落球：グラブに当たって足元へこぼれ、同じ野手が拾い直す
               errorBy = attempt.k;
               const q0 = pts[Math.max(0, attempt.i - 2)];
