@@ -224,6 +224,7 @@
       ctx.fillStyle = "#b5835a"; ctx.beginPath(); ctx.ellipse(r.width / 2, r.height * 0.3, 28, 8, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#fff"; ctx.fillRect(r.width / 2 - 6, r.height * 0.24, 12, 22);
     }
+    layoutPitchMenu();
     // ストライクゾーン：打撃・投球の画面では出しっぱなし（打球の画面では隠す）
     const inPlay = view && view.busy && view.busy();
     if (!inPlay) {
@@ -504,14 +505,27 @@
   }
   // 円形の球種メニュー：中央に直球、上・左・右・下に変化球。ゲージは変化量（直球は球速）
   function gaugeHTML(n) { n = clamp(Math.round(n), 0, 10); let h = ""; for (let i = 0; i < 10; i++) h += `<i class="${i < n ? "on" : ""}"></i>`; return `<span class="pg">${h}</span>`; }
+  // 球種メニューの大きさと位置をストライクゾーンに合わせる（カメラが動いても毎フレーム合わせ直す）
+  // 中央のストレートはゾーンの中、ほかの球種はゾーンの上下左右の縁に少しはみ出して置く
+  function layoutPitchMenu() {
+    const m = $("#pmenu"); if (!m.classList.contains("on")) return;
+    const c = z2s(0, 0), sx = Math.max(34, c.sx), sy = Math.max(30, c.sy);
+    const key = [c.x | 0, c.y | 0, sx | 0, sy | 0].join(); if (m.dataset.k === key) return; m.dataset.k = key;
+    m.style.left = c.x + "px"; m.style.top = c.y + "px";
+    const cw = Math.round(Math.max(58, Math.min(sx, sy) * 1.5)), ow = Math.round(Math.max(72, sx * 1.35)), oh = Math.round(Math.max(28, sy * 0.42));
+    const fs = Math.max(10, Math.min(14, Math.round(oh * 0.42)));
+    const slots = [[0, -Math.max(sy, cw / 2) - oh * 0.5 - 2], [-Math.max(sx, cw / 2) - ow * 0.5 + 6, 0], [Math.max(sx, cw / 2) + ow * 0.5 - 6, 0], [0, Math.max(sy, cw / 2) + oh * 0.5 + 2]];
+    const ring = m.querySelector(".ring"); if (ring) Object.assign(ring.style, { left: -sx + "px", top: -sy + "px", width: sx * 2 + "px", height: sy * 2 + "px" });
+    const ctr = m.querySelector(".ctr"); if (ctr) Object.assign(ctr.style, { width: cw + "px", height: cw + "px", fontSize: Math.max(9, Math.min(fs, Math.floor((cw - 8) / 5.4))) + "px", padding: "0" });
+    m.querySelectorAll(".opt").forEach((b, i) => Object.assign(b.style, { left: slots[i][0] + "px", top: slots[i][1] + "px", width: ow + "px", height: oh + "px", fontSize: fs + "px", padding: "1px 3px 0" }));
+  }
   function openPitchMenu() {
     const p = G.pitcher, m = $("#pmenu");
-    const slots = [[0, -96], [-104, 0], [104, 0], [0, 96]];
-    let html = `<div class="ring"></div><button class="ctr ${ui.pitchSel === "ストレート" ? "sel" : ""}" data-t="ストレート" style="left:0;top:0">ストレート${gaugeHTML((p.velo - 128) / 3)}<small style="display:block;font-size:11px">${p.velo}km</small></button>`;
+    let html = `<div class="ring"></div><button class="ctr ${ui.pitchSel === "ストレート" ? "sel" : ""}" data-t="ストレート" style="left:0;top:0">ストレート${gaugeHTML((p.velo - 128) / 3)}<small style="display:block;font-size:.8em">${p.velo}km</small></button>`;
     p.pitches.slice(0, 4).forEach((t, i) => {
-      html += `<button class="opt ${ui.pitchSel === t.name ? "sel" : ""}" data-t="${t.name}" style="left:${slots[i][0]}px;top:${slots[i][1]}px">${t.name}${gaugeHTML(t.brk / 7 * 10)}</button>`;
+      html += `<button class="opt ${ui.pitchSel === t.name ? "sel" : ""}" data-t="${t.name}">${t.name}${gaugeHTML(t.brk / 7 * 10)}</button>`;
     });
-    m.innerHTML = html; m.classList.add("on");
+    m.innerHTML = html; m.classList.add("on"); m.dataset.k = ""; layoutPitchMenu();
     $("#pchip").classList.remove("on");
     inp.mode = null; ui.showAim = false;
     m.querySelectorAll("button").forEach(b => {
