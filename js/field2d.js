@@ -146,35 +146,42 @@
       const fk = Object.keys(A.fielders);
       const lastF = {}, lastR = [];
       let t0 = null, tPrev = 0, frameN = 0;
-      const speed = opt.slow ? 0.45 : 1;
+      const speed = opt.slow ? 0.45 : 1.3;   // ファミスタのようにテンポよく（結果は変わらない）
+      const runD = {}, faceOf = {};
       return new Promise(res => {
         const step = now => {
           if (t0 == null) t0 = now;
           const t = Math.min(A.dur, (now - t0) / 1000 * speed);
           frameN++;
           const bq = at(A.ball, t, 3);
-          { const g0 = cam.P(bq[0], 0, bq[2]), g1 = cam.P(bq[0], Math.max(0, bq[1]) * 0.5, bq[2]); const tg = clampOff((g0[0] + g1[0]) / 2 - W / 2, (g0[1] + g1[1]) / 2 - H * 0.52); off[0] += (tg[0] - off[0]) * 0.12; off[1] += (tg[1] - off[1]) * 0.12; }
+          { const g0 = cam.P(bq[0], 0, bq[2]), g1 = cam.P(bq[0], Math.max(0, bq[1]) * 0.5, bq[2]); const tg = clampOff((g0[0] + g1[0]) / 2 - W / 2, (g0[1] + g1[1]) / 2 - H * 0.52); off[0] += (tg[0] - off[0]) * 0.18; off[1] += (tg[1] - off[1]) * 0.18; }
           ctx.drawImage(bg, -Math.round(off[0]), -Math.round(off[1]));
           // 選手（奥から順に描く）
           const items = [];
+          // 野手は打球への反応を見た目だけ先取りして動き出す（最初は0.55秒先、2.5秒で0に戻す）。早く着いたら構えて待つ
+          const lead = 0.55 * Math.max(0, 1 - t / 2.5);
           for (const k of fk) {
-            const q = at(A.fielders[k], t, 2), lq = lastF[k] || q; lastF[k] = q;
+            const q = at(A.fielders[k], t + lead, 2), lq = lastF[k] || q; lastF[k] = q;
             const mv = Math.hypot(q[0] - lq[0], q[1] - lq[1]);
+            runD[k] = (runD[k] || 0) + mv;
+            if (Math.abs(q[0] - lq[0]) > 0.01) faceOf[k] = q[0] < lq[0] ? -1 : 1;   // 向きは少し動いたときだけ変える
             const near = Math.hypot(q[0] - bq[0], q[1] - bq[2]) < 1.6 && bq[1] < 2.6;
             const thr = A.throws.some(th => t >= th.t0 - 0.12 && t < th.t0 + 0.15 && Math.hypot(th.from[0] - q[0], th.from[1] - q[1]) < 2.5);
-            items.push({ x: q[0], z: q[1], u: info.defU, pose: thr ? "throw" : near ? "catch" : mv > 0.004 ? "run" : "stand", face: (q[0] - lq[0]) < -0.002 ? -1 : 1, glove: "#8b4513" });
+            items.push({ x: q[0], z: q[1], u: info.defU, pose: thr ? "throw" : near ? "catch" : mv > 0.004 ? "run" : "stand", face: faceOf[k] || 1, frame: (runD[k] / 1.1 | 0) & 1, glove: "#8b4513" });
           }
           A.runners.forEach((rr, i) => {
             if ((rr.outT != null && t > rr.outT + 1.2) || (rr.scoredT != null && t > rr.scoredT + 0.8)) return;
             const q = at(rr.keys, t, 2), lq = lastR[i] || q; lastR[i] = q;
-            const mv = Math.hypot(q[0] - lq[0], q[1] - lq[1]);
-            items.push({ x: q[0], z: q[1], u: info.offU, pose: mv > 0.004 ? "run" : "stand", face: (q[0] - lq[0]) < -0.002 ? -1 : 1 });
+            const mv = Math.hypot(q[0] - lq[0], q[1] - lq[1]), rk = "r" + i;
+            runD[rk] = (runD[rk] || 0) + mv;
+            if (Math.abs(q[0] - lq[0]) > 0.01) faceOf[rk] = q[0] < lq[0] ? -1 : 1;
+            items.push({ x: q[0], z: q[1], u: info.offU, pose: mv > 0.004 ? "run" : "stand", face: faceOf[rk] || 1, frame: (runD[rk] / 1.1 | 0) & 1 });
           });
           items.sort((a, b) => b.z - a.z);
           // ボールの影
           const sp = P(bq[0], 0, bq[2]);
           ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(Math.round(sp[0]) - 1, Math.round(sp[1]), 3, 1);
-          for (const it of items) { const q = P(it.x, 0, it.z); sprite(q[0], q[1], it.u, it.pose, it.face, (frameN >> 3) & 1, it.glove); }
+          for (const it of items) { const q = P(it.x, 0, it.z); sprite(q[0], q[1], it.u, it.pose, it.face, it.frame, it.glove); }
           // ボール（白・黒の縁取り）
           const bp = P(bq[0], Math.max(0, bq[1]), bq[2]);
           const bx = Math.round(bp[0]), by = Math.round(bp[1]);
