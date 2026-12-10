@@ -91,6 +91,8 @@
     if (view) { view.dispose(); view = null; }
     if (!window.__noBabylon && window.View3D) view = View3D.create($("#c3d"), { night: !isDay, park, fill: isDay ? 0.95 : 0.76, homeColor: teams.home.color, awayColor: teams.away.color });
     resizeOv();
+    ui.paused = false; ui.timeReq = false;
+    if (view && view.setManager) view.setManager(G.side[userSide].team, userSide === 1, mgrRect());
     lastHalfKey = null;
     setTeamsIn3D(true);
     renderScore();
@@ -382,6 +384,8 @@
     const token = ++runToken;
     while (G && !G.over && token === runToken) {
       renderScore();
+      if (ui.timeReq) await runTime();
+      if (token !== runToken) return;
       if (mode === "auto") await autoStep(token);
       else if (G.half === userSide) await manualBat(token);
       else await manualPitch(token);
@@ -426,9 +430,12 @@
     renderScore(); updateBoard();
     if (G.over) return;
     const sel = G.cpuPitchChoice();
-    const pt = G.preparePitch(sel);
+    ui.idle = true;
     await sleep(600);
+    await waitResume();
+    ui.idle = false;
     if (token !== runToken) return;
+    const pt = G.preparePitch(sel);
     const windup = 950;
     const arrive = view ? view.throwPitch(pt, G.pitcher.throws, windup) : performance.now() + windup + pt.flight;
     startStealView(pt, windup);
@@ -487,11 +494,13 @@
     // まず球種を選ぶ（円形メニュー）→ 指を置いて狙い、離すと投げる
     ui.showAim = false; inp.mode = null;
     $("#hint").textContent = "球種を選んでください";
+    ui.idle = true;
     await new Promise(res => {
-      throwWaiter = () => { throwWaiter = null; res(); };
+      throwWaiter = () => { if (ui.paused) return; throwWaiter = null; res(); };
       pitchUIRefresh = () => renderPanelPitch();
       openPitchMenu();
     });
+    ui.idle = false;
     pitchUIRefresh = null; inp.mode = null;
     closePitchMenu(true);
     if (token !== runToken) return;
@@ -550,6 +559,65 @@
   }
   function renderPanelPitch() { if ($("#pmenu").classList.contains("on")) openPitchMenu(); }
 
+  // ---- タイム：左上の監督の小窓をタップ。投球の合間ならすぐ、プレー中なら次の合間に止める ----
+  function mgrRect() {
+    const b = $("#mgrBox").getBoundingClientRect(), c = $("#c3d").getBoundingClientRect();
+    return { x: b.left - c.left + 2, y: b.top - c.top + 2, w: b.width - 4, h: b.height - 4 - 12 };
+  }
+  window.addEventListener("resize", () => { if (view && view.layoutManager) setTimeout(() => view.layoutManager(mgrRect()), 50); });
+  $("#mgrBox").onpointerdown = e => e.stopPropagation();
+  $("#mgrBox").onclick = e => {
+    e.stopPropagation();
+    if (!G || G.over || ui.paused || ui.timeReq) return;
+    ui.timeReq = true; $("#mgrBox").classList.add("req");
+    if (view && view.managerAct) view.managerAct("time");
+    if (ui.idle) runTime();
+    else $("#hint").textContent = "タイムを要求しました（プレーが切れたら止まります）";
+  };
+  let resumeTime = null;
+  function waitResume() { return ui.paused ? new Promise(r => { const t = setInterval(() => { if (!ui.paused) { clearInterval(t); r(); } }, 80); }) : Promise.resolve(); }
+  async function runTime() {
+    if (ui.paused) return waitResume();
+    ui.timeReq = false; ui.paused = true;
+    // 投球の操作は止める（球種メニュー・狙いを一旦しまう）
+    const menuWas = $("#pmenu").classList.contains("on"), aimWas = inp.mode === "pitch", hint = $("#hint").textContent;
+    $("#pmenu").classList.remove("on"); $("#pchip").classList.remove("on");
+    inp.mode = null; ui.showAim = false; inp.down = false;
+    $("#hint").textContent = "";
+    if (view && view.managerAct) view.managerAct("time");
+    flash("タイム", "", 900, true);
+    renderTimeBar();
+    await new Promise(r => { resumeTime = r; });
+    resumeTime = null;
+    $("#timeBar").classList.remove("on"); $("#mgrBox").classList.remove("req");
+    if (view && view.managerAct) view.managerAct("idle");
+    ui.paused = false;
+    if (G && !G.over && throwWaiter) { if (menuWas) openPitchMenu(); else if (aimWas) closePitchMenu(); }
+    $("#hint").textContent = hint;
+    renderScore();
+  }
+  function renderTimeBar() {
+    const offense = G.half === userSide && mode === "manual";
+    const defense = G.half !== userSide && mode === "manual";
+    const left = G.visitsLeft(userSide);
+    $("#timeBtns").innerHTML = `<button id="tTac">采配・選手交代</button>${offense ? `<button id="tStr">作戦</button>` : ""}${defense ? `<button id="tVis" ${left > 0 ? "" : "disabled"}>マウンドへ（残り${left}）</button>` : ""}<button id="tGo" class="go">再開</button>`;
+    $("#timeBar").classList.add("on");
+    $$("#timeBar button").forEach(b => b.onpointerdown = e => e.stopPropagation());
+    $("#tTac").onclick = () => openTactics();
+    if (offense) $("#tStr").onclick = () => openMenu();
+    if (defense) $("#tVis").onclick = async () => {
+      if (G.visitsLeft(userSide) <= 0) return;
+      $("#timeBar").classList.remove("on");
+      G.moundVisit(userSide);
+      renderFeed();
+      if (view && view.moundVisit) await view.moundVisit(G.def.team, userSide === 1);
+      else await sleep(1500);
+      flash("マウンドで一息", `${G.pitcher.name}が少し落ち着いた（次の3人）`, 1600);
+      if (G && !G.over) renderTimeBar();
+    };
+    $("#tGo").onclick = () => { closeSheet(); if (resumeTime) resumeTime(); };
+  }
+
   // ---- 盗塁：投げる前に計画を決め、走者のスタートから見せる ----
   function startStealView(pt, windup) {
     const sp = G.planSteal(pt);
@@ -594,8 +662,14 @@
   async function resolveAndShow(pt, swing, timing, cpuBat) {
     const hk = G.inning + "-" + G.half;
     const before = { bases: G.bases.slice(), batter: G.batter, logLen: G.log.length, half: G.half };
+    const runs0 = [G.side[0].runs, G.side[1].runs];
     const res = G.resolvePitch(pt, swing);
     if (!res) return;
+    setTimeout(() => {
+      if (!view || !view.managerAct || !G) return;
+      const my = G.side[userSide].runs - runs0[userSide], their = G.side[1 - userSide].runs - runs0[1 - userSide];
+      if (my > 0) view.managerAct("clap"); else if (their > 0) view.managerAct("sad");
+    }, 1500);
     if (cpuBat && view && (res.call === "swstrike" || res.call === "foul" || res.call === "inplay")) view.swing("normal", { atImpact: true });
     ui.ball2d = null;
     ui.lastPitch = { x: pt.x, y: pt.y }; ui.lastPitchAt = performance.now();

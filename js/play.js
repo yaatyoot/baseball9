@@ -211,7 +211,8 @@
     const ball = [];
     const calls = [], throws = [], marks = [], events = [];
     let notation = [];
-    let errorBy = null;
+    let errorBy = null, dropPoss = null;
+    const errBall = [];   // エラーでこぼれた・それた球の動き（打球・送球の後に足す）
     const res = { type: "", kind: "", fielder: null, hitBases: 0, error: null, fc: false, sf: false, sac: false, dp: false, tp: false, infieldFly: false };
 
     // 判定（out=true がアウト）。塁審は際どいと間違えることがある
@@ -225,6 +226,29 @@
       calls.push({ i: idx, runner: rk, base, truth, out: called, margin: m, t, tag: !!tag, overridden: ov[idx] != null });
       marks.push({ t, base, out: called, x: BASE[base % 4][0], z: BASE[base % 4][1] });
       return called;
+    }
+    // 悪送球：受け手の横・上へそれ、受け手は捕れずにボールが転がり、追いかけて拾う
+    function wildThrow(th, recvK) {
+      if (!th || th.wild) return;
+      th.wild = true;
+      const dx = th.to[0] - th.from[0], dz = th.to[1] - th.from[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, px = -uz, pz = ux;
+      const sd = rnd() < 0.5 ? -1 : 1, wide = 1.3 + rnd() * 1.2;
+      th.high = rnd() < 0.4;
+      const miss = [th.to[0] + px * wide * sd, th.to[1] + pz * wide * sd];
+      th.to = miss;
+      const roll = 6 + rnd() * 8;
+      const S = [miss[0] + ux * roll + px * sd * roll * 0.35, miss[1] + uz * roll + pz * sd * roll * 0.35];
+      const dur = 1.2;
+      for (let j = 1; j <= 12; j++) {
+        const q = j / 12, e = 1 - (1 - q) * (1 - q);
+        errBall.push([th.t1 + dur * q, miss[0] + (S[0] - miss[0]) * e, Math.max(0.05, (th.high ? 2.2 : 1.2) * (1 - q * 3)) + (q > 0.33 && q < 0.6 ? 0.25 * Math.sin((q - 0.33) / 0.27 * Math.PI) : 0), miss[1] + (S[1] - miss[1]) * e]);
+      }
+      if (recvK && F[recvK]) {
+        fHold(recvK, th.t1 + 0.15);
+        const tPick = Math.max(fMove(recvK, th.t1 + 0.15, S), th.t1 + dur) + 0.2;
+        fHold(recvK, tPick + 0.6);
+        errBall.push([tPick + 0.15, S[0], 0.9, S[1]]);
+      }
     }
     // 中継：中継の野手が実際に立っている（間に合う）位置へ投げ、その野手が捕ってから次へ投げる。
     // 以前は送球線上の決まった点へ投げていたので、野手がまだ着いていないとボールだけが先に届いてずれて見えた
@@ -355,14 +379,35 @@
             caught = { k: attempt.k, t, p: [x, z], i: attempt.i, dive: !attempt.clean };
             if (!fair(x, z)) { res.type = "foulout"; }
           } else {
-            if (attempt.clean && attempt.m > 0) { errorBy = attempt.k; } // 落球
-            F[attempt.k].busyUntil = t + (attempt.clean ? 0.6 : 1.3);
-            fHold(attempt.k, t + (attempt.clean ? 0.6 : 1.3));
+            if (attempt.clean && attempt.m > 0) {
+              // 落球：グラブに当たって足元へこぼれ、同じ野手が拾い直す
+              errorBy = attempt.k;
+              const q0 = pts[Math.max(0, attempt.i - 2)];
+              let vx = x - q0[1], vz = z - q0[3]; const vl = Math.hypot(vx, vz) || 1; vx /= vl; vz /= vl;
+              const sd = rnd() < 0.5 ? -1 : 1, off = 0.7 + rnd() * 0.8;
+              const L = [x + vx * off * 0.6 - vz * sd * off * 0.5, z + vz * off * 0.6 + vx * sd * off * 0.5];   // 最初に落ちる所
+              const S = [L[0] + (L[0] - x) * 0.9, L[1] + (L[1] - z) * 0.9];                                       // 止まる所
+              pts.length = attempt.i + 1;
+              const y0 = Math.max(0.9, y), n1 = Math.round(0.42 / DT), n2 = Math.round(0.55 / DT);
+              for (let j = 1; j <= n1; j++) { const q = j / n1; pts.push([t + j * DT, x + (L[0] - x) * q, Math.max(0.04, y0 + 0.5 * q - (y0 + 0.5) * q * q), z + (L[1] - z) * q]); }
+              const landI = pts.length - 1;
+              for (let j = 1; j <= n2; j++) { const q = j / n2, e = 1 - (1 - q) * (1 - q); pts.push([t + (n1 + j) * DT, L[0] + (S[0] - L[0]) * e, 0.04 + 0.25 * Math.sin(Math.PI * Math.min(1, q * 2)) * (q < 0.5 ? 1 : 0), L[1] + (S[1] - L[1]) * e]); }
+              fl.land = landI;
+              const tPick = Math.max(fMove(attempt.k, t + 0.35, S), pts[pts.length - 1][0]) + 0.2;
+              fHold(attempt.k, tPick);
+              errBall.push([tPick + 0.15, S[0], 0.9, S[1]]);   // 拾い直す
+              dropPoss = { k: attempt.k, t: tPick, p: S, i: pts.length - 1, how: "stop" };
+            } else {
+              F[attempt.k].busyUntil = t + 1.3;
+              fHold(attempt.k, t + 1.3);
+            }
           }
         }
       }
       if (caught) {
         poss = { k: caught.k, t: caught.t, p: caught.p, i: caught.i, how: "catch" };
+      } else if (dropPoss) {
+        poss = dropPoss;
       } else if (!res.type) {
         // 落ちた打球・ゴロ：最初に追いつく野手
         const fromI = bunt ? 1 : (isAirType && fl.land >= 0 ? fl.land : 1);
@@ -618,7 +663,8 @@
       if (res.type === "foulout") res.sf = false;
     } else {
       // ---- ゴロ・ヒット ----
-      const ch = poss.k, P0 = poss.p;
+      const ch = poss.k;
+      let P0 = poss.p;
       const infieldPlay = !OFS.includes(ch) && Math.hypot(P0[0], P0[1]) < 46 && !(isAirType && fl.land >= 0 && poss.how !== "dive" && Math.hypot(pts[fl.land][1], pts[fl.land][3]) > 30);
       // 打った瞬間の走者
       const liner = isAirType;
@@ -647,10 +693,35 @@
       // 守備側：ボールが届く時刻
       const fch = F[ch];
       let bobble = 0;
-      if (infieldPlay) {
-        const pe = clamp(0.03 + (55 - fch.ctch) * 0.0004 + (poss.how === "dive" ? 0.02 : 0), 0.004, 0.05);
-        if (rnd() < pe) { bobble = 1.1; errorBy = ch; }
-      } else if (rnd() < clamp(0.004 + (55 - fch.ctch) * 0.0002, 0.001, 0.012)) { bobble = 1.4; errorBy = ch; }
+      let fumble = false;
+      if (!(poss === dropPoss)) {
+        if (infieldPlay) {
+          const pe = clamp(0.03 + (55 - fch.ctch) * 0.0004 + (poss.how === "dive" ? 0.02 : 0), 0.004, 0.05);
+          if (rnd() < pe) fumble = true;
+        } else if (rnd() < clamp(0.004 + (55 - fch.ctch) * 0.0002, 0.001, 0.012)) fumble = true;
+      }
+      if (fumble) {
+        // ゴロを弾く（前へこぼす）か、トンネル（股の下を抜ける）。野手は追いかけて拾い直す
+        errorBy = ch;
+        const pp = pts[poss.i], q0 = pts[Math.max(0, poss.i - 3)];
+        let vx = pp[1] - q0[1], vz = pp[3] - q0[3]; const vl = Math.hypot(vx, vz) || 1; vx /= vl; vz /= vl;
+        const tunnel = rnd() < (infieldPlay ? 0.35 : 0.6);
+        const sd = rnd() < 0.5 ? -1 : 1;
+        const dist = tunnel ? (infieldPlay ? 2.5 + rnd() * 2 : 6 + rnd() * 6) : 1.0 + rnd() * 0.9;
+        const dir = tunnel ? [vx + -vz * sd * 0.15, vz + vx * sd * 0.15] : [-vx * 0.6 - vz * sd * 0.8, -vz * 0.6 + vx * sd * 0.8];
+        const S = [P0[0] + dir[0] * dist, P0[1] + dir[1] * dist];
+        const dur = tunnel ? 0.5 + dist * 0.08 : 0.45, n = 10;
+        for (let j = 1; j <= n; j++) {
+          const q = j / n, e = 1 - (1 - q) * (1 - q);
+          errBall.push([posT + dur * q, P0[0] + (S[0] - P0[0]) * e, tunnel ? 0.05 : 0.05 + 0.45 * Math.sin(Math.PI * Math.min(1, q * 1.6)) * (q < 0.62 ? 1 : 0), P0[1] + (S[1] - P0[1]) * e]);
+        }
+        fHold(ch, posT + 0.25);
+        const tPick = Math.max(fMove(ch, posT + 0.25, S), posT + dur) + 0.2;
+        fHold(ch, tPick);
+        errBall.push([tPick + 0.15, S[0], 0.9, S[1]]);   // 拾ってグラブ→手へ
+        bobble = tPick - posT;
+        P0 = S;
+      }
       // フェンスに当たった打球・線際の打球は処理に手間取ることがある
       let carom = 0;
       if (!infieldPlay && (fl.wall || poss.how === "stop")) carom = rnd() * C.caromR + (Math.abs(angOf(P0[0], P0[1])) > 0.6 ? C.caromC : 0);
@@ -712,8 +783,9 @@
             const ca = coverArrive(o.B, ch);
             fMove(ca.k, 0.25, [to[0] + (o.B === 1 ? -0.3 : 0), to[1] + (o.B === 1 ? 0.4 : 0)]);
             t1 = Math.max(t0 + tThrow(F[fromK].ts, dd), ca.t + 0.05);
-            throws.push({ t0, t1, from, to });
-            if (rnd() < throwErrP(F[fromK], dd)) throwErr = { k: fromK, B: o.B, t: t1 };
+            const thE = { t0, t1, from, to };
+            throws.push(thE);
+            if (rnd() < throwErrP(F[fromK], dd)) { throwErr = { k: fromK, B: o.B, t: t1 }; wildThrow(thE, ca.k); }
           }
           return t1;
         };
@@ -737,9 +809,10 @@
             const piv = tThrow(F[pivK].ts, d2(from, BASE[1])) + tp;
             if (ob.ta - piv > -0.35) {
               fMove("1B", 0.25, [BASE[1][0] - 0.3, BASE[1][1] + 0.4]);
-              throws.push({ t0: tp, t1: piv, from, to: BASE[1] });
+              const thP = { t0: tp, t1: piv, from, to: BASE[1] };
+              throws.push(thP);
               notation.push(NUM["1B"]);
-              if (rnd() < throwErrP(F[pivK], 27)) { throwErr = { k: pivK, B: 1, t: piv }; errorBy = errorBy || pivK; decided.set(ob.r, 1); }
+              if (rnd() < throwErrP(F[pivK], 27)) { throwErr = { k: pivK, B: 1, t: piv }; errorBy = errorBy || pivK; decided.set(ob.r, 1); wildThrow(thP, "1B"); }
               else {
                 const o2 = judge("B", 1, ob.ta, piv, false);
                 if (o2) { rKeysTo(ob.r, st.B.t, 0, 1, piv); outRunner(ob.r, piv, true); decided.set(ob.r, "out"); res.dp = true; }
@@ -821,7 +894,7 @@
           if (th.via) notation.push(NUM[th.via.k]);
           notation.push(NUM[recv]);
           let out;
-          if (rnd() < throwErrP(F[ch], d2(P0, to)) * 0.7) { throwErr = { k: ch, B: target.B, t: th.t1 }; errorBy = errorBy || ch; out = false; }
+          if (rnd() < throwErrP(F[ch], d2(P0, to)) * 0.7) { throwErr = { k: ch, B: target.B, t: th.t1 }; errorBy = errorBy || ch; out = false; wildThrow(throws[throws.length - 1], recv); }
           else out = judge(target.r.key, target.B, arrive(target.r, target.B), th.t1, true);
           for (const r of order) {
             const B = plan1.get(r);
@@ -897,9 +970,10 @@
       const h = Math.min(5, d2(th.from, th.to) * 0.05);
       for (let i = 0; i <= 12; i++) {
         const q = i / 12;
-        ball.push([th.t0 + (th.t1 - th.t0) * q, th.from[0] + (th.to[0] - th.from[0]) * q, 1.6 + 4 * h * q * (1 - q) - 0.4 * q, th.from[1] + (th.to[1] - th.from[1]) * q]);
+        ball.push([th.t0 + (th.t1 - th.t0) * q, th.from[0] + (th.to[0] - th.from[0]) * q, 1.6 + 4 * h * q * (1 - q) - 0.4 * q + (th.high ? 1.0 * q : 0), th.from[1] + (th.to[1] - th.from[1]) * q]);
       }
     }
+    for (const b of errBall) { ball.push(b); tLast = Math.max(tLast, b[0]); }
     ball.sort((a, b) => a[0] - b[0]);
     for (const r of run) tLast = Math.max(tLast, r.keys[r.keys.length - 1][0]);
     const dur = Math.min(14, tLast + 0.9);

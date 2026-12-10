@@ -20,7 +20,8 @@
   const BASES = [[0, 0], [B45, B45], [0, 2 * B45], [-B45, B45], [0, 0]]; // 本塁,一,二,三,本塁
   const FIELD_HOME = (root.PlaySim && root.PlaySim.POS) || { P: [0, 18.6], C: [0, -1.0], "1B": [20.5, 24.5], "2B": [10, 35.5], SS: [-10.5, 35.5], "3B": [-19, 23.5], LF: [-33, 80], CF: [0, 94], RF: [33, 80] };
   // ファミコン風の描き方（on=false で通常の解像度）
-  const RETRO = { on: true, w: 256, h: 224, plX: 2 };   // plX：選手だけ球場の何倍の細かさで描くか
+  const RETRO = { on: true, w: 256, h: 224, plX: 2 };
+  const MGR_LAYER = 0x20000000;   // 左上の小窓（監督）だけに映すもの   // plX：選手だけ球場の何倍の細かさで描くか
   const NES = [0x7C7C7C, 0x0000FC, 0x0000BC, 0x4428BC, 0x940084, 0xA80020, 0xA81000, 0x881400, 0x503000, 0x007800, 0x006800, 0x005800, 0x004058, 0x000000,
     0xBCBCBC, 0x0078F8, 0x0058F8, 0x6844FC, 0xD800CC, 0xE40058, 0xF83800, 0xE45C10, 0xAC7C00, 0x00B800, 0x00A800, 0x00A844, 0x008888,
     0xF8F8F8, 0x3CBCFC, 0x6888FC, 0x9878F8, 0xF878F8, 0xF85898, 0xF87858, 0xFCA044, 0xF8B800, 0xB8F818, 0x58D854, 0x58F898, 0x00E8D8, 0x787878,
@@ -87,9 +88,9 @@ void main(void) {
         makeRT();
         engine.onResizeObservable.add(() => makeRT());
         // どのメッシュが選手か：選手の根元（_plRoot）につながっているもの、ボールとバット
-        const isPl = m => { if (m._plFixed != null) return m._plFixed; for (let n = m; n; n = n.parent) if (n._plRoot) return true; return false; };
+        const maskOf = m => { for (let n = m; n; n = n.parent) { if (n._mgrRoot) return MGR_LAYER; if (n._plRoot) return PL; } return 0x0FFFFFFF; };
         scene.onBeforeRenderObservable.add(() => {
-          for (const m of scene.meshes) { const want = isPl(m) ? PL : 0x0FFFFFFF; if (m.layerMask !== want) m.layerMask = want; }
+          for (const m of scene.meshes) { const want = maskOf(m); if (m.layerMask !== want) m.layerMask = want; }
           camPl.position.copyFrom(cam.position); camPl.rotation.copyFrom(cam.rotation);
           if (cam.rotationQuaternion) { camPl.rotationQuaternion = cam.rotationQuaternion.clone(); }
           camPl.fov = cam.fov; camPl.minZ = cam.minZ; camPl.maxZ = cam.maxZ;
@@ -447,7 +448,7 @@ void main(void) {
     const anim = (dur, step, scaled) => new Promise(res => tasks.push({ dur, step, done: res, scaled: scaled !== false }));
     const wait = ms => anim(ms, () => { });
     engine.runRenderLoop(() => scene.render());
-    const onResize = () => { setScale(); engine.resize(); };
+    const onResize = () => { setScale(); engine.resize(); layoutMgrCam(); };
     window.addEventListener("resize", onResize);
 
     let camLock = false;   // 確認用：debugCam で固定したカメラを動かさない
@@ -891,7 +892,7 @@ void main(void) {
     // ---- 画面上の位置（2D重ね描き用） ----
     function project(x, y, z) {
       const w = engine.getRenderWidth(), h = engine.getRenderHeight();
-      const p = B.Vector3.Project(V(x, y, z), B.Matrix.Identity(), scene.getTransformMatrix(), cam.viewport.toGlobal(w, h));
+      const p = B.Vector3.Project(V(x, y, z), B.Matrix.Identity(), cam.getViewMatrix().multiply(cam.getProjectionMatrix()), cam.viewport.toGlobal(w, h));
       return { x: p.x * canvas.clientWidth / w, y: p.y * canvas.clientHeight / h, behind: p.z > 1 || p.z < 0 };
     }
     function zoneRect() {
@@ -908,6 +909,107 @@ void main(void) {
       const W = canvas.clientWidth, H = canvas.clientHeight;
       return out.filter(l => l.x > 0 && l.x < W && l.y > 12 && l.y < H - 8);
     }
+    // ---- 左上の小窓：ベンチの監督（自分のチーム）。球場から離れた所に小さなベンチを作り、別のカメラで映す ----
+    const MGR_AT = V(600, 0, 600);
+    let mgr = null, mgrCam = null, mgrSet = null, mgrAct = { kind: "idle", t0: 0 }, mgrRect = null;
+    function mgrBox(name, w, h, d, x, y, z, col) {
+      const m = B.MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, scene);
+      const mt = new B.StandardMaterial(name + "M", scene); mt.diffuseColor = B.Color3.FromHexString(col); mt.emissiveColor = B.Color3.FromHexString(col).scale(0.45); mt.specularColor = new B.Color3(0, 0, 0);
+      m.material = mt; m.parent = mgrSet; m.position.set(x, y, z); return m;
+    }
+    function setManager(team, home, rect) {
+      mgrRect = rect || mgrRect;
+      if (!mgrSet) {
+        mgrSet = new B.TransformNode("mgrSet", scene); mgrSet.position.copyFrom(MGR_AT); mgrSet._mgrRoot = true;
+        mgrBox("mgrWall", 8, 3.2, 0.2, 0, 1.6, 1.4, "#1c2a5c");     // ベンチの奥の壁
+        mgrBox("mgrBench", 6, 0.45, 0.5, 0, 0.22, 1.05, "#7a5a2a"); // ベンチ
+        mgrBox("mgrRoof", 8, 0.25, 2.6, 0, 3.0, 0.2, "#101018");   // 屋根
+        mgrBox("mgrFloor", 8, 0.1, 3.0, 0, -0.05, 0.1, "#4a4a52");  // 床
+        mgrBox("mgrRail", 8, 0.06, 0.06, 0, 0.62, -0.9, "#d8d8d8"); // 手すり（腰より下）
+        mgrCam = new B.FreeCamera("mgrCam", MGR_AT.add(V(0.25, 1.12, -2.35)), scene);
+        mgrCam.setTarget(MGR_AT.add(V(0, 0.93, 0)));
+        mgrCam.fov = 0.42; mgrCam.layerMask = MGR_LAYER; mgrCam.minZ = 0.05;
+        scene.activeCameras = [cam, mgrCam];
+        scene.cameraToUseForPointers = cam;
+      }
+      if (mgr) mgr.root.dispose();
+      mgr = makePerson(team, home, { name: "MANAGER", id: "mgr_" + (team && team.key), no: "" });
+      mgr.root._plRoot = false; mgr.root._mgrRoot = true;
+      mgr.root.parent = mgrSet; mgr.root.position.set(0, 0, 0); mgr.root.rotation.y = Math.PI;
+      layoutMgrCam();
+    }
+    function layoutMgrCam() {
+      if (!mgrCam || !mgrRect) return;
+      const W = canvas.clientWidth || 1, H = canvas.clientHeight || 1, r = mgrRect;
+      mgrCam.viewport = new B.Viewport(r.x / W, 1 - (r.y + r.h) / H, r.w / W, r.h / H);
+    }
+    // 監督の動き：ふだんは腕を組んで少し揺れる。タイムは右手を上げる。喜ぶ（拍手）・がっかり（頭に手）
+    const MGR_POSE = {
+      idle: { sp: [0.05, 0, 0], shR: [-0.45, 0, -0.25], elR: -1.6, shL: [-0.45, 0, 0.25], elL: -1.6, hd: [0.05, 0, 0] },
+      time: { sp: [-0.05, 0, 0], shR: [-2.9, 0, 0.25], elR: -0.15, shL: [-0.3, 0, -0.15], elL: -0.3, hd: [-0.1, 0, 0] },
+      clapA: { shR: [-1.2, 0, 0.6], elR: -1.4, shL: [-1.2, 0, -0.6], elL: -1.4, hd: [-0.15, 0, 0] },
+      clapB: { shR: [-1.25, 0, 0.25], elR: -1.25, shL: [-1.25, 0, -0.25], elL: -1.25, hd: [-0.15, 0, 0] },
+      sad: { sp: [0.25, 0, 0], shR: [-2.6, 0, 0.9], elR: -2.2, shL: [-2.6, 0, -0.9], elL: -2.2, hd: [0.35, 0, 0] },
+    };
+    function managerAct(kind) { mgrAct = { kind: kind || "idle", t0: performance.now() }; }
+    scene.onBeforeRenderObservable.add(() => {
+      if (!mgr) return;
+      const now = performance.now(), t = now - mgrAct.t0;
+      let q = MGR_POSE.idle;
+      if (mgrAct.kind === "time") q = Poses.lerp(MGR_POSE.idle, MGR_POSE.time, Math.min(1, t / 250));
+      else if (mgrAct.kind === "clap") { q = Math.floor(t / 160) % 2 ? MGR_POSE.clapA : MGR_POSE.clapB; if (t > 1800) managerAct("idle"); }
+      else if (mgrAct.kind === "sad") { q = Poses.lerp(MGR_POSE.idle, MGR_POSE.sad, Math.min(1, t / 300)); if (t > 1800) managerAct("idle"); }
+      Poses.apply(mgr, q, false, { ry: Math.PI + Math.sin(now / 1700) * 0.08 });
+      mgr.hips.position.y = (mgr.hipY || 0.95) + Math.sin(now / 900) * 0.005;
+    });
+
+    // ---- マウンドへ行く：投手コーチと捕手・内野手が投手のまわりに集まり、少し話して戻る ----
+    function moundVisit(team, home) {
+      return new Promise(done => {
+        const coach = makePerson(team, home, { name: "COACH", id: "coach_" + (team && team.key), no: "" });
+        const dug = [home ? 21 : -21, -2];
+        coach.root.position.set(dug[0], 0, dug[1]);
+        const P = fielders.P, M = [0, MOUND];
+        const who = ["C", "1B", "2B", "SS", "3B"].map(k => fielders[k]).filter(Boolean);
+        if (fielders.C) fielders.C.root.setEnabled(true);
+        // 集まる位置（投手を囲む）
+        const ring = [[0, -1.5], [1.4, -0.4], [1.0, 1.2], [-1.0, 1.2], [-1.4, -0.4]];
+        const spots = who.map((f, i) => [M[0] + ring[i][0], M[1] + ring[i][1]]);
+        const cSpot = [M[0] + 0.6, M[1] - 1.3];
+        const starts = who.map(f => [f.root.position.x, f.root.position.z]);
+        const T0 = performance.now(), walk = 2200, talk = 2600, back = 1800;
+        setCam("visit", V(-6, 4.5, M[1] - 11), V(0, 1.0, M[1]), 1.4, 0.55);
+        const last = new Map();
+        const step = (p, x, z, faceTo, moving) => {
+          const pr = last.get(p) || [x, z]; last.set(p, [x, z]);
+          p.root.position.x = x; p.root.position.z = z; p.root.position.y = 0;
+          if (moving) pose(p, x - pr[0], z - pr[1], 1 / 60, null);
+          else { standStill(p); p.root.rotation.y = Math.atan2(faceTo[0] - x, faceTo[1] - z); }
+        };
+        const ob = scene.onBeforeRenderObservable.add(() => {
+          const t = performance.now() - T0;
+          const k1 = Math.min(1, t / walk), k3 = Math.max(0, Math.min(1, (t - walk - talk) / back));
+          const goBack = t > walk + talk;
+          who.forEach((f, i) => {
+            const a = goBack ? spots[i] : starts[i], b = goBack ? starts[i] : spots[i], k = goBack ? k3 : k1;
+            const e = k * k * (3 - 2 * k);
+            step(f, a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, M, k > 0 && k < 1);
+          });
+          const ca = goBack ? cSpot : dug, cb = goBack ? dug : cSpot, ck = goBack ? k3 : k1, ce = ck * ck * (3 - 2 * ck);
+          step(coach, ca[0] + (cb[0] - ca[0]) * ce, ca[1] + (cb[1] - ca[1]) * ce, M, ck > 0 && ck < 1);
+          if (P) { standStill(P); P.root.position.set(M[0], 0.24, M[1]); P.root.rotation.y = Math.atan2(cSpot[0] - M[0], cSpot[1] - M[1]); if (!goBack && t > walk) P.head.rotation.x = 0.15 + Math.sin(t / 300) * 0.08; }
+          // 話している間：コーチはうなずいて投手の肩をたたく
+          if (!goBack && t > walk) { coach.head.rotation.x = 0.1 + Math.sin(t / 260) * 0.12; Poses.apply(coach, { shR: [-1.3, 0, 0.1], elR: -0.4 }, false, { ry: coach.root.rotation.y }); }
+          if (t > walk + talk + back) {
+            scene.onBeforeRenderObservable.remove(ob);
+            coach.root.dispose();
+            resetFielders(); battingCam(false);
+            done();
+          }
+        });
+      });
+    }
+
     // ---- 盗塁：走者のリードとスタート→スライディング、捕手の送球、ベースカバーの野手の捕球とタッチ ----
     // 時間は試合エンジンが決めた計画（plan：投手が動き出した瞬間を0とする秒）をそのまま使う。捕手が捕る瞬間を画面の到達時刻に合わせる
     const BASE_XZ = [[0, 0], [B45, B45], [0, B45 * 2], [-B45, B45]];
@@ -1100,7 +1202,7 @@ void main(void) {
 
     battingCam(true);
     return {
-      kind: "3d", busy: () => flying, foulFx, stealStart, stealFinish, stealCancel, stealClear, debugSteal(v) { if (steal) { steal.vNow = v; steal.lastNow = performance.now(); steal.freeze = true; } }, previewPath, setTeams, setBatter, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames, miniState,
+      kind: "3d", busy: () => flying, foulFx, setManager, managerAct, moundVisit, layoutManager(rect) { mgrRect = rect; layoutMgrCam(); }, stealStart, stealFinish, stealCancel, stealClear, debugSteal(v) { if (steal) { steal.vNow = v; steal.lastNow = performance.now(); steal.freeze = true; } }, previewPath, setTeams, setBatter, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames, miniState,
       updateScoreboard: info => stadium.drawScoreboard(info),
       resize: onResize, isFlying: () => flying,
       squareBunt,

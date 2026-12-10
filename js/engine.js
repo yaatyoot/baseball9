@@ -19,7 +19,7 @@
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   // 打球の強さと角度の係数（NPBの成績に合うよう調整）
-  const K = { ctl0: 0.1, ctlK: 0.004, missSd: 1.0, laBase: 13, laK: 33, ev0: 120, evQ: 50, evP: 0.35, evMiss: 16, sbMin: 40, sbRate: 0.3 };
+  const K = { ctl0: 0.1, ctlK: 0.004, missSd: 1.0, laBase: 13, laK: 33, ev0: 120, evQ: 50, evP: 0.35, evMiss: 16, sbMin: 40, sbRate: 0.3, calmK: 0.85, visitMax: 3 };
 
   // ---- 球種 ----
   // dx,dy: 変化の向き（右投手・捕手視点。左投手は dx を反転）。spd: ストレートとの球速差
@@ -207,6 +207,8 @@
     }
     startPA() {
       this.balls = 0; this.strikes = 0; this.paPitch = 0; this.strategy = null;
+      // マウンドへ行った効果（落ち着く）は、その打者を含めて3人まで
+      if (this.calm) { this.calm.left--; if (this.calm.left <= 0 || this.calm.pid !== this.pitcher.id) this.calm = null; }
       const b = this.batter;
       this.emit(`${this.off.bat + 1}番 ${POS_NAME[this.off.order[this.off.bat].pos]} ${b.name}`, "batter");
     }
@@ -308,7 +310,8 @@
       const g = gauge == null ? 1 : gauge; // 1=普通。小さいほど狙い通り
       // 狙いからのずれ（ゾーンの半分の幅が1）。自分で投げるとき（gauge あり）は狙いどおりに行きやすく（制球力50で約0.3、80で約0.18）
       // CPUの投球は、四球や三振の数を実際に合わせた従来のずれ（制球力50で約0.58）
-      const sd = gauge != null ? (K.ctl0 + (100 - p.control) * K.ctlK + tired * 0.009) * g : (0.2 + (100 - p.control) * 0.0075 + tired * 0.012);
+      const calm = this.calm && this.calm.pid === p.id ? K.calmK : 1;   // マウンドへ行った後は少し制球が良くなる
+      const sd = (gauge != null ? (K.ctl0 + (100 - p.control) * K.ctlK + tired * 0.009) * g : (0.2 + (100 - p.control) * 0.0075 + tired * 0.012)) * calm;
       const x = sel.tx + R.n() * sd;
       const y = sel.ty + R.n() * sd;
       const sign = p.throws === "左" ? -1 : 1;
@@ -489,6 +492,15 @@
       return res;
     }
 
+    // マウンドへ行く（タイム）：1試合 K.visitMax 回まで。投手は次の3人の間、少し落ち着く（制球が良くなる）
+    visitsLeft(side) { this.visits = this.visits || [0, 0]; return K.visitMax - this.visits[side]; }
+    moundVisit(side) {
+      if (this.visitsLeft(side) <= 0) return false;
+      this.visits[side]++;
+      this.calm = { pid: this.pitcher.id, left: 3 };
+      this.emit(`タイム：${this.side[side].team.short}の投手コーチがマウンドへ（残り${this.visitsLeft(side)}回）`, "info");
+      return true;
+    }
     // 盗塁の計画：投げる前に（コースが決まった時点で）走者と守備の時間をすべて決めておく。画面の動きもこの時間で動かす
     planSteal(pt) {
       this.stealPlan = null;
