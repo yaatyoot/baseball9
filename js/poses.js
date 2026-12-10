@@ -36,13 +36,34 @@
     return o;
   }
   const smooth = t => t * t * (3 - 2 * t);
-  // キーフレーム列 [[時刻, 姿勢], ...] から時刻 t の姿勢（区間ごとになめらかに）
+  // 4つの姿勢の重み付き和（スプライン用）
+  function mix4(ps, ws) {
+    const o = {};
+    for (const k of KEYS3) { const v = [0, 0, 0]; ps.forEach((q, j) => { const x = get3(q, k); v[0] += x[0] * ws[j]; v[1] += x[1] * ws[j]; v[2] += x[2] * ws[j]; }); o[k] = v; }
+    for (const k of KEYS2) { const v = [0, 0, 0]; ps.forEach((q, j) => { const x = q[k] || [0, 0, 0]; v[0] += x[0] * ws[j]; v[1] += x[1] * ws[j]; v[2] += (x[2] || 0) * ws[j]; }); o[k] = v; }
+    for (const k of KEYS1) { let v = 0; ps.forEach((q, j) => { v += (q[k] || 0) * ws[j]; }); o[k] = v; }
+    return o;
+  }
+  // キーフレーム列 [[時刻, 姿勢], ...] から時刻 t の姿勢。
+  // 形と形の間で一度止まらないよう、前後のキーを見て速さがつながる曲線（エルミート補間）で結ぶ。同じ形が続く所（静止）はそのまま止める
   function sample(keys, t) {
     if (t <= keys[0][0]) return keys[0][1];
     for (let i = 1; i < keys.length; i++) {
       if (t <= keys[i][0]) {
         const [t0, a] = keys[i - 1], [t1, b] = keys[i];
-        return lerp(a, b, smooth((t - t0) / Math.max(1e-6, t1 - t0)));
+        if (a === b) return a;
+        const h = Math.max(1e-6, t1 - t0), u = (t - t0) / h;
+        const prev = keys[i - 2], next = keys[i + 1];
+        // 各キーでの傾き（静止の前後・端は0：そこで止まる）
+        const tanA = prev && prev[1] !== a ? h / (t1 - prev[0]) : 0;   // (b - prev) の係数
+        const tanB = next && next[1] !== b ? h / (next[0] - t0) : 0;   // (next - a) の係数
+        const u2 = u * u, u3 = u2 * u;
+        const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+        // P(u) = h00 a + h01 b + h10 tanA (b - prev) + h11 tanB (next - a)
+        const ps = [a, b], ws = [h00, h01];
+        if (tanA) { ps.push(b, prev[1]); ws.push(h10 * tanA, -h10 * tanA); }
+        if (tanB) { ps.push(next[1], a); ws.push(h11 * tanB, -h11 * tanB); }
+        return mix4(ps, ws);
       }
     }
     return keys[keys.length - 1][1];

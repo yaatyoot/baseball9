@@ -39,12 +39,14 @@
     let engine;
     try { engine = new B.Engine(canvas, !RETRO.on, { preserveDrawingBuffer: false, stencil: true, antialias: !RETRO.on }, !RETRO.on); }
     catch (e) { return null; }
+    // 画面がカクつくとき（1秒あたりのコマ数が少ないとき）は、描く細かさを自動で少し下げる（戻せるときは戻す）
+    const quality = { level: 1, low: 0, high: 0 };
     // ファミコン風：内部の解像度を約256×224まで落として描き、拡大はドットのまま（CSS の pixelated）
     const setScale = () => {
       if (!RETRO.on) { engine.setHardwareScalingLevel(1 / Math.min(2, window.devicePixelRatio || 1)); return; }
       // 選手は球場の2倍の細かさで描くので、画面は 512×448 相当で作り、球場だけ半分の粗さに落とす
       const w = canvas.clientWidth || 256, h = canvas.clientHeight || 224, k = RETRO.plX || 1;
-      engine.setHardwareScalingLevel(Math.max(1 / k, Math.min(w / RETRO.w, h / RETRO.h) / k));
+      engine.setHardwareScalingLevel(Math.max(1 / k, Math.min(w / RETRO.w, h / RETRO.h) / k) * quality.level);
     };
     setScale();
     if (RETRO.on) canvas.style.imageRendering = "pixelated";
@@ -493,6 +495,14 @@ void main(void) {
     const anim = (dur, step, scaled) => new Promise(res => tasks.push({ dur, step, done: res, scaled: scaled !== false }));
     const wait = ms => anim(ms, () => { });
     engine.runRenderLoop(() => scene.render());
+    setInterval(() => {
+      if (document.hidden || !canvas.clientWidth) return;
+      const fps = engine.getFps();
+      if (fps < 45 && quality.level < 1.6) { if (++quality.low >= 2) { quality.level = Math.min(1.6, quality.level + 0.2); quality.low = 0; setScale(); engine.resize(); } }
+      else quality.low = 0;
+      if (fps > 58 && quality.level > 1) { if (++quality.high >= 6) { quality.level = Math.max(1, quality.level - 0.2); quality.high = 0; setScale(); engine.resize(); } }
+      else quality.high = 0;
+    }, 1000);
     const onResize = () => { setScale(); engine.resize(); layoutMgrCam(); };
     window.addEventListener("resize", onResize);
 
@@ -500,7 +510,7 @@ void main(void) {
     function setCam(mode, pos, target, speed, fov) { if (camLock && mode !== "dbg") return; camMode = mode; camGoal.pos = pos; camGoal.target = target; camGoal.speed = speed || 1; camGoal.fov = fov || FOV; }
     // 縦持ちのときは打者が画面に収まるよう広角にする
     const batFov = () => engine.getAspectRatio(cam) < 1 ? 1.1 : BAT_CAM.fov;
-    const DEF_BALL_K = 1.3 / BALL_S;
+    const DEF_BALL_K = 2.6 / BALL_S;   // 守備の画面のボール：実際の2.6倍（以前は5.4倍。1.3倍では遠くで見えなくなる）
     function battingCam(instant) {
       ball.scaling.setAll(1);
       setCam("bat", BAT_CAM.pos.clone(), BAT_CAM.target.clone(), 1, batFov());
@@ -723,6 +733,52 @@ void main(void) {
       }
       const l = keys[keys.length - 1]; return [l[1], l[2]];
     }
+    // 野手・走者の位置：止まっている所から動き出すときは加速、止まる所の手前では減速（到着の時刻は同じ）
+    function at2s(keys, t) {
+      if (t <= keys[0][0]) return [keys[0][1], keys[0][2]];
+      const still = (a, b) => !a || !b || (Math.abs(a[1] - b[1]) < 0.05 && Math.abs(a[2] - b[2]) < 0.05);
+      for (let i = 1; i < keys.length; i++) {
+        if (t <= keys[i][0]) {
+          const a = keys[i - 1], b = keys[i];
+          let k = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 1;
+          if (!still(a, b)) {
+            const ein = still(keys[i - 2], a), eout = still(b, keys[i + 1]);
+            if (ein && eout) k = k * k * (3 - 2 * k);
+            else if (ein) k = k * k * (2 - k);
+            else if (eout) k = k * (1 + k - k * k);
+          }
+          return [lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+        }
+      }
+      const l = keys[keys.length - 1]; return [l[1], l[2]];
+    }
+    // 関節の動きをなめらかに：前のフレームの形から今の形へ少しずつ寄せる（急に形が変わるつなぎ目のカクつきを消す）
+    const SM_TAU = 0.045;
+    function smoothPerson(p, rdt) {
+      const a = 1 - Math.exp(-Math.max(0.001, rdt) / SM_TAU);
+      const st = p._sm || (p._sm = new Map());
+      const nodes = [p.root, p.hips, p.spine, p.chest, p.head];
+      for (const l of p.legs) nodes.push(l.thigh, l.knee, l.foot);
+      for (const ar of p.arms) nodes.push(ar.sh, ar.el, ar.hand);
+      for (const n of nodes) {
+        if (!n) continue;
+        const prev = st.get(n);
+        const isRoot = n === p.root;
+        if (n.rotationQuaternion) {
+          const cur = n.rotationQuaternion.clone();
+          if (prev && prev.q) { B.Quaternion.SlerpToRef(prev.q, cur, a, n.rotationQuaternion); }
+          st.set(n, { q: n.rotationQuaternion.clone() });
+        } else {
+          const r = n.rotation;
+          if (prev && prev.r) {
+            if (isRoot) { let d = r.y - prev.r.y; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; r.y = prev.r.y + d * Math.min(1, a * 0.8); }
+            else { r.x = prev.r.x + (r.x - prev.r.x) * a; r.y = prev.r.y + (r.y - prev.r.y) * a; r.z = prev.r.z + (r.z - prev.r.z) * a; }
+          }
+          st.set(n, { r: r.clone() });
+        }
+        if (n === p.hips) { const py = prev && prev.py != null ? prev.py : n.position.y; n.position.y = py + (n.position.y - py) * a; st.get(n).py = n.position.y; }
+      }
+    }
     function at3(keys, t) {
       if (t <= keys[0][0]) return keys[0].slice(1);
       for (let i = 1; i < keys.length; i++) {
@@ -738,7 +794,7 @@ void main(void) {
       const sp = Math.hypot(dx, dz) / Math.max(dt, 1e-3);
       for (const a of p.arms) { a.sh.rotationQuaternion = null; a.el.rotationQuaternion = null; }
       if (sp > 0.8) {
-        p.root.rotation.y = Math.atan2(dx, dz);
+        p.root.rotation.y = Math.atan2(dx, dz);   // 向きは smoothPerson で少しずつ回る
         p.phase = (p.phase || 0) + Math.hypot(dx, dz) * 1.9;
         const ph = Math.sin(p.phase), amp = Math.min(1, sp / 7);
         p.legs[0].thigh.rotation.x = ph * 0.9 * amp; p.legs[1].thigh.rotation.x = -ph * 0.9 * amp;
@@ -832,7 +888,7 @@ void main(void) {
     async function playPlay(pl, opt) {
       opt = opt || {};
       const A = pl.anim;
-      ball.scaling.setAll(DEF_BALL_K);   // 守備の画面では少し小さく（実際の1.3倍）
+      ball.scaling.setAll(DEF_BALL_K);
       if (field2d && park2d) {
         // ファミスタ風の2D：本塁側の斜め上から球場全体を映し、ドット絵の選手を動かす
         flying = true; batter.root.setEnabled(false); callMarks = [];
@@ -853,8 +909,8 @@ void main(void) {
       const drawn = new Set();
       ball.isVisible = true; ballShadow.isVisible = true; startTrail(hr ? 60 : 36, 0.07);
       // 上から見ても分かるよう、打球は大きめに描き、輪郭と濃い影を付ける
-      ball.scaling.setAll(3.2); ball.renderOutline = true; ball.outlineColor = new B.Color3(0.1, 0.1, 0.1); ball.outlineWidth = 0.012;
-      ballShadow.scaling.setAll(4);
+      ball.scaling.setAll(DEF_BALL_K); ball.renderOutline = true; ball.outlineColor = new B.Color3(0.1, 0.1, 0.1); ball.outlineWidth = 0.012;
+      ballShadow.scaling.setAll(1.6);
       timeScale = opt.slow ? 0.45 : hr ? 0.6 : 1.25;   // テンポよく（結果は変わらない）
       // 9イニングス2013風：真上寄り（約70度）から寄って打球を追う
       const followCam = (x, z, hgt, y) => { y = y || 0; setCam("top", V(x, hgt + y, z - hgt * 0.36), V(x, y, z), 1.1, 0.82); };   // 高い打球は球の高さに合わせて見る
@@ -878,17 +934,20 @@ void main(void) {
         const bd = Math.hypot(bq[0], bq[2]); maxD = Math.max(maxD, bd);
         // 野手は打球への反応を見た目だけ先取りして動き出す（最初0.55秒先→2.5秒で0）
         const lead = opt.focus ? 0 : 0.55 * Math.max(0, 1 - t / 2.5);
+        const nowR = performance.now(), rdt = (nowR - (play.lastR || nowR)) / 1000; play.lastR = nowR;
         for (const o of fl) {
-          const q = at2(o.keys, t + lead);
+          const q = at2s(o.keys, t + lead);
           o.f.root.position.x = q[0]; o.f.root.position.z = q[1];
           pose(o.f, q[0] - o.last[0], q[1] - o.last[1], dt, [bq[0], bq[2]]);
           fielderAct(o, t, q, bq, A);
+          smoothPerson(o.f, rdt);
           o.last = q;
         }
         for (const r of rs) {
-          const q = at2(r.keys, t);
+          const q = at2s(r.keys, t);
           r.p.root.position.x = q[0]; r.p.root.position.z = q[1];
           pose(r.p, q[0] - r.last[0], q[1] - r.last[1], dt, null);
+          smoothPerson(r.p, rdt);
           r.last = q;
           const gone = (r.outT != null && t > r.outT + 1.2) || (r.scoredT != null && t > r.scoredT + 0.8);
           r.p.root.setEnabled(!gone);
