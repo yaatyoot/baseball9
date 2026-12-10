@@ -19,7 +19,7 @@
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   // 打球の強さと角度の係数（NPBの成績に合うよう調整）
-  const K = { missSd: 1.0, laBase: 13, laK: 33, ev0: 120, evQ: 50, evP: 0.35, evMiss: 16 };
+  const K = { ctl0: 0.1, ctlK: 0.004, missSd: 1.0, laBase: 13, laK: 33, ev0: 120, evQ: 50, evP: 0.35, evMiss: 16 };
 
   // ---- 球種 ----
   // dx,dy: 変化の向き（右投手・捕手視点。左投手は dx を反転）。spd: ストレートとの球速差
@@ -268,7 +268,9 @@
       const ptype = PITCH_TYPES[sel.type];
       const brk = sel.type === "ストレート" ? 0 : (p.pitches.find(x => x.name === sel.type) || { brk: 2 }).brk;
       const g = gauge == null ? 1 : gauge; // 1=普通。小さいほど狙い通り
-      const sd = (0.2 + (100 - p.control) * 0.0075 + tired * 0.012) * g;
+      // 狙いからのずれ（ゾーンの半分の幅が1）。自分で投げるとき（gauge あり）は狙いどおりに行きやすく（制球力50で約0.3、80で約0.18）
+      // CPUの投球は、四球や三振の数を実際に合わせた従来のずれ（制球力50で約0.58）
+      const sd = gauge != null ? (K.ctl0 + (100 - p.control) * K.ctlK + tired * 0.009) * g : (0.2 + (100 - p.control) * 0.0075 + tired * 0.012);
       const x = sel.tx + R.n() * sd;
       const y = sel.ty + R.n() * sd;
       const sign = p.throws === "左" ? -1 : 1;
