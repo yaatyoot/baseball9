@@ -127,11 +127,12 @@
       const p = inp.fielders[k] || {};
       const field = p.field != null ? p.field : 50, ctch = p.catch != null ? p.catch : 50;
       const arm = p.arm != null ? p.arm : (k === "P" ? 55 : 50), speed = p.speed != null ? p.speed : 45;
+      const thr = p.thr != null ? p.thr : 55;   // スローイング（送球の正確さ）
       let pos = POS[k].slice();
       if (bunt && k === "1B") pos = [17, 19.5];
       if (bunt && k === "3B") pos = [-17, 19.5];
       F[k] = {
-        k, home: pos, field, ctch, arm, name: p.name || "",
+        k, home: pos, field, ctch, arm, thr, name: p.name || "",
         v: k === "P" ? 6.9 : k === "C" ? 6.5 + speed * 0.018 : (OFS.includes(k) ? C.ofV : 6.3) + speed * 0.026,
         ts: k === "P" ? 32 : 25.5 + arm * 0.16,
         transfer: C.xfer0 - field * C.xferK,   // 捕ってから投げるまで（守備50で約0.45秒）
@@ -541,7 +542,8 @@
       if (alt !== ch && alt !== k) { const ta = est(alt); if (ta < t - 0.3) { k = alt; t = ta; } }
       return { k, t };
     }
-    const throwErrP = (f, d) => clamp(0.01 + (55 - f.arm) * 0.00015 + (55 - f.field) * 0.0001 + (d > 35 ? 0.003 : 0), 0.002, 0.02);
+    // 悪送球の起きやすさ：スローイング（送球の正確さ）が主、肩が弱いと遠投で乱れやすい
+    const throwErrP = (f, d) => clamp(0.01 + (55 - f.thr) * 0.00025 + (55 - f.arm) * 0.00005 + (d > 35 ? 0.003 : 0), 0.002, 0.025);
     let throwErr = null;
 
     if (res.type === "foul") {

@@ -24,6 +24,35 @@
   // 投手の守備力（データにないので当面は全員50。値を入れれば打球処理に効く）
   TEAMS.forEach(t => t.players.forEach(p => { if (p.type === "pitcher" && p.field == null) p.field = 50; }));
   const SCHED = Schedule.buildSchedule(TEAMS.map(t => t.key), 24);
+  // ---- 連戦の疲れ：試合ごとに記録し、日付が進むと回復する（疲労回復力が高いほど早い） ----
+  const FAT = {
+    load() { return store.get("b9.fatigue", { date: null, p: {} }); },
+    save(v) { store.set("b9.fatigue", v); },
+    days(a, b) { return a && b ? Math.round((new Date(b) - new Date(a)) / 86400000) : 0; },
+    rate(p) { return (p.type === "pitcher" ? 8 : 6) + (p.rec != null ? p.rec : 50) * 0.1; },   // 1日に戻る量
+    // date の時点の疲れ（保存はしない）
+    at(date) {
+      const v = this.load(), d = Math.max(0, this.days(v.date, date)), out = {};
+      for (const t of TEAMS) for (const p of t.players) { const f = v.p[p.id] || 0; if (f > 0) { const g = Math.max(0, f - d * this.rate(p)); if (g > 0.5) out[p.id] = Math.round(g); } }
+      return out;
+    },
+    // 試合が終わったら：投手は投げた球数、野手は出場で疲れがたまる（捕手は多め）
+    afterGame(game, date) {
+      const cur = this.at(date), side = game.side;
+      for (const sd of side) {
+        for (const id of sd.used) {
+          const p = sd.team.players.find(x => x.id === id); if (!p) continue;
+          const base = p.base || p;
+          if (base.type === "pitcher") { const ps = game.ps(p); cur[id] = Math.min(100, (cur[id] || 0) + (ps ? ps.pc : 0) * 0.8); }
+          else { const isC = sd.order.some(o => o.player.id === id && o.pos === "C"); cur[id] = Math.min(100, (cur[id] || 0) + (isC ? 20 : 14)); }
+        }
+      }
+      this.save({ date, p: cur });
+    },
+  };
+  // 疲れの表示（疲れていなければ何も出さない）
+  function fatigueTag(f) { f = f || 0; return f >= 45 ? ` <span class="ft hi">疲れ${Math.round(f)}</span>` : f >= 20 ? ` <span class="ft">やや疲れ${Math.round(f)}</span>` : ""; }
+
   const setup = { team: 0, side: 1, mode: "manual", sp: null, park: store.get("b9.park", "home"), game: clamp(store.get("b9.nextGame", 0), 0, SCHED.length - 1) };
 
   // ================= タイトル =================
@@ -48,8 +77,12 @@
     const sp = $("#spSel");
     const team = TEAMS[setup.team];
     const sps = team.players.filter(p => p.type === "pitcher" && p.role === "先発").sort((a, b) => b.ovr - a.ovr);
-    sp.innerHTML = sps.map(p => `<option value="${p.id}">${p.name}（${rkt("総合", p.ovr)}・${p.velo}km・${rkt("制球", p.control)}・${rkt("スタミナ", p.stamina)}${(p.skills || []).length ? "・" + p.skills.join("・") : ""}）</option>`).join("");
-    setup.sp = sps[0] && sps[0].id;
+    const fNow = FAT.at(g.date);
+    sp.innerHTML = sps.map(p => `<option value="${p.id}">${p.name}（${rkt("総合", p.ovr)}・${p.velo}km・${rkt("制球", p.control)}・${rkt("スタミナ", p.stamina)}${(p.skills || []).length ? "・" + p.skills.join("・") : ""}${fNow[p.id] >= 20 ? "・疲れ" + fNow[p.id] : ""}）</option>`).join("");
+    // 最初に選ばれている先発：疲れの残っていない投手（変えるのは自由）
+    const rested = sps.find(p => (fNow[p.id] || 0) < 25) || sps.slice().sort((a, b) => (fNow[a.id] || 0) - (fNow[b.id] || 0))[0];
+    setup.sp = rested && rested.id;
+    if (setup.sp) sp.value = setup.sp;
     sp.onchange = () => { setup.sp = sp.value; };
   }
   $("#prevGame").onclick = () => { setup.game = Math.max(0, setup.game - 1); initTitle(); };
@@ -85,7 +118,8 @@
     const outdoor = setup.park === "night" || setup.park === "day";
     const park = (window.PlaySim && (outdoor ? PlaySim.PARKS.generic : PlaySim.PARKS[teams.home.key])) || null;
     const isDay = outdoor ? setup.park === "day" : gameInfo.day;
-    G = new E.Game({ away: teams.away, home: teams.home, starters, park });
+    G = new E.Game({ away: teams.away, home: teams.home, starters, park, fatigue: FAT.at(gameInfo.date), cpuSides: [1 - userSide] });
+    G._fatigueSaved = false;
     G.log.unshift({ text: `${gameInfo.label} ${park ? park.name + " " : ""}${isDay ? "デーゲーム" : "ナイター"}`, kind: "info" });
     mode = setup.mode;
     show("game");
@@ -399,6 +433,7 @@
       renderFeed();
     }
     if (G && G.over && token === runToken) {
+      if (!G._fatigueSaved) { G._fatigueSaved = true; FAT.afterGame(G, gameInfo.date); }
       renderScore(); renderFeed(); updateBoard();
       setup.game = Math.min(SCHED.length - 1, SCHED.indexOf(gameInfo) + 1); store.set("b9.nextGame", setup.game);
       await sleep(1200); showResult();
@@ -872,9 +907,10 @@
       setTeamsIn3D(true);
     });
   }
+  function aptLine(p) { const a = p.apt || {}; return ["C", "1B", "2B", "3B", "SS", "OF"].map(k => `${{ C: "捕", "1B": "一", "2B": "二", "3B": "三", SS: "遊", OF: "外" }[k]}${a[k] != null ? a[k] : "-"}`).join(" "); }
   function openLineups() {
-    const block = s => `<div class="grp">${s.team.name}</div>` + s.order.map((o, i) => `<div class="li li2"><span>${i + 1}. ${E.POS_NAME[o.pos]} ${o.player.name}</span><small>${rk("ミ", o.player.meet)} ${rk("パ", o.player.power)} ${rk("走", o.player.speed)} ${rk("肩", o.player.arm)} ${rk("守", o.player.field)} ${rk("捕", o.player.catch)}</small></div>`).join("") +
-      `<div class="li li2"><span>投 ${s.pitcher.name}</span><small>${s.pitcher.velo}km ${rk("制", s.pitcher.control)} ${rk("ス", s.pitcher.stamina)} ${rk("守", s.pitcher.field)}${skillsHTML(s.pitcher)} ${G.ps(s.pitcher).pc}球</small></div>`;
+    const block = s => `<div class="grp">${s.team.name}</div>` + s.order.map((o, i) => `<div class="li li2"><span>${i + 1}. ${E.POS_NAME[o.pos]} ${o.player.name}${fatigueTag(o.player.fatigue)}</span><small>${rk("パ", o.player.power)} ${rk("ミ", o.player.meet)} ${rk("走", o.player.speed)} ${rk("肩", o.player.arm)} ${rk("送", o.player.throw)} ${rk("捕", o.player.catch)} ${rk("守", E.fieldAt(o.player, o.pos))} ${rk("回", o.player.rec)}</small><small>守備適性 ${aptLine(o.player)}</small></div>`).join("") +
+      `<div class="li li2"><span>投 ${s.pitcher.name}${fatigueTag(s.pitcher.fatigue)}</span><small>${s.pitcher.velo}km ${rk("制", s.pitcher.control)} ${rk("ス", s.pitcher.stamina)} ${rk("回", s.pitcher.rec)} ${rk("守", s.pitcher.field)}${skillsHTML(s.pitcher)} ${G.ps(s.pitcher).pc}球</small><small>変化 ${(s.pitcher.pitches || []).map(x => x.name + x.brk).join(" ")}</small></div>`;
     sheet(`<h3>オーダー</h3>${block(G.side[0])}${block(G.side[1])}`);
   }
 
@@ -888,7 +924,7 @@
         <button class="pbtn" data-st="bunt">バント</button><button class="pbtn" data-st="steal" ${G.bases[0] || G.bases[1] ? "" : "disabled"}>盗塁</button>
         <button class="pbtn" data-st="hitrun" ${G.bases[0] ? "" : "disabled"}>エンドラン</button><button class="pbtn" data-st="">なし</button></div>`;
       html += `<div class="grp">代打（打者：${G.batter.name}）</div>`;
-      html += me.bench.map(p => `<button class="li" data-ph="${p.id}"><span>${p.name}<small>　${p.pos}</small></span><small>${rk("ミ", p.meet)} ${rk("パ", p.power)} ${rk("走", p.speed)}</small></button>`).join("") || `<div class="note">控え野手がいません</div>`;
+      html += me.bench.map(p => `<button class="li" data-ph="${p.id}"><span>${p.name}<small>　${p.pos}</small>${fatigueTag(p.fatigue)}</span><small>${rk("ミ", p.meet)} ${rk("パ", p.power)} ${rk("走", p.speed)}</small></button>`).join("") || `<div class="note">控え野手がいません</div>`;
       const runners = G.bases.map((r, i) => r ? { r, i } : null).filter(Boolean);
       if (runners.length) {
         html += `<div class="grp">代走</div>`;
@@ -902,12 +938,12 @@
       html += `<div class="grp">継投（いまの投手：${G.pitcher.name} ${ps.pc}球）</div>`;
       html += me.bullpen.map(p => {
         const used = me.used.has(p.id);
-        return `<button class="li" data-rp="${p.id}" ${used ? "disabled" : ""}><span>${p.name}<small>　${p.role}</small></span><small>${p.velo}km ${rk("制", p.control)} ${rk("総", p.ovr)}${skillsHTML(p)}${used ? "（登板済）" : ""}</small></button>`;
+        return `<button class="li" data-rp="${p.id}" ${used ? "disabled" : ""}><span>${p.name}<small>　${p.role}</small>${fatigueTag(p.fatigue)}</span><small>${p.velo}km ${rk("制", p.control)} ${rk("総", p.ovr)}${skillsHTML(p)}${used ? "（登板済）" : ""}</small></button>`;
       }).join("");
       html += `<div class="grp">その他</div><button class="li" id="ibb"><span>敬遠（${G.batter.name}）</span></button>`;
       html += `<div class="grp">守備交代</div>`;
-      html += me.order.map((o, i) => o.pos === "DH" ? "" : `<div class="note" style="margin:6px 2px">${E.POS_NAME[o.pos]} ${o.player.name}（${rk("守", o.player.field)}）→</div>` +
-        me.bench.filter(p => p.pos === o.pos || (o.pos.match(/F$/) && p.pos === "OF") || (p.subPos || []).includes(o.pos)).map(p => `<button class="li" data-df="${p.id}" data-slot="${i}"><span>${p.name}</span><small>${rk("守", p.field)} ${rk("肩", p.arm)} ${rk("捕", p.catch)}</small></button>`).join("")).join("");
+      html += me.order.map((o, i) => o.pos === "DH" ? "" : `<div class="note" style="margin:6px 2px">${E.POS_NAME[o.pos]} ${o.player.name}（${rk("守", E.fieldAt(o.player, o.pos))}）→</div>` +
+        me.bench.filter(p => E.fieldAt(p, o.pos) >= 30).sort((a, b) => E.fieldAt(b, o.pos) - E.fieldAt(a, o.pos)).map(p => `<button class="li" data-df="${p.id}" data-slot="${i}"><span>${p.name}${fatigueTag(p.fatigue)}</span><small>${rk("守", E.fieldAt(p, o.pos))} ${rk("肩", p.arm)} ${rk("送", p.throw)} ${rk("捕", p.catch)}</small></button>`).join("")).join("");
     }
     sheet(html);
     $$("#sheetIn [data-st]").forEach(b => b.onclick = () => { G.setStrategy(b.dataset.st || null); closeSheet(); if (mode === "manual" && G.half === userSide) renderPanelBat(); });

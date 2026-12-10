@@ -86,33 +86,66 @@
     return (h + v).replace("真ん中", h ? "" : "真ん中") || "真ん中";
   }
 
+  // ---------------- 守備適性・連戦の疲れ ----------------
+  // 守備位置ごとの守備適性（LF/CF/RF は外野）。投手は「守備」
+  const aptKey = pos => pos === "LF" || pos === "CF" || pos === "RF" ? "OF" : pos;
+  function fieldAt(p, pos) {
+    if (!p) return 50;
+    if (p.type === "pitcher" || pos === "P") return p.field != null ? p.field : 50;
+    if (pos === "DH") return p.field;
+    return p.apt && p.apt[aptKey(pos)] != null ? p.apt[aptKey(pos)] : p.field;
+  }
+  // 疲れ（0〜100）を能力に反映した選手の写しを作る。投手は球速・制球・スタミナ、野手は全能力が少し下がる
+  const FATIGUE = { pVelo: 0.05, pCtl: 0.12, pSta: 0.3, bAll: 0.1 };
+  function tiredCopy(p, f) {
+    f = Math.max(0, Math.min(100, f || 0));
+    const q = Object.assign({}, p, { fatigue: f, base: p });
+    if (!f) return q;
+    if (p.type === "pitcher") {
+      q.velo = Math.round(p.velo - f * FATIGUE.pVelo);
+      q.control = Math.round(p.control - f * FATIGUE.pCtl);
+      q.stamina = Math.round(p.stamina - f * FATIGUE.pSta);
+    } else {
+      const d = f * FATIGUE.bAll;
+      for (const k of ["meet", "power", "speed", "arm", "field", "catch", "throw"]) if (q[k] != null) q[k] = Math.round(q[k] - d);
+      if (p.apt) { q.apt = {}; for (const k in p.apt) q.apt[k] = Math.round(p.apt[k] - d); }
+    }
+    return q;
+  }
+  function tiredTeam(team, fat) {
+    if (!fat) return team;
+    return Object.assign({}, team, { players: team.players.map(p => tiredCopy(p, fat[p.id] || 0)) });
+  }
+
   // ---------------- チーム・オーダー ----------------
   function batScore(p) { return p.meet * 0.5 + p.power * 0.5; }
 
-  function autoLineup(team) {
-    const bats = team.players.filter(p => p.type === "batter");
+  function autoLineup(team, rest) {
+    // rest：疲れている野手（疲れ45以上）は控えに回す（CPUのチーム）
+    let bats = team.players.filter(p => p.type === "batter");
+    if (rest) { const fresh = bats.filter(p => (p.fatigue || 0) < 45); if (fresh.length >= 10) bats = fresh; }
     const used = new Set();
     const choose = (cands, scoreFn) => {
       const c = cands.filter(p => !used.has(p.id)).sort((a, b) => scoreFn(b) - scoreFn(a))[0];
       if (c) used.add(c.id);
       return c;
     };
-    const fit = (p, pos) => p.pos === pos || (p.subPos || []).includes(pos);
-    const defScore = p => batScore(p) * 0.7 + (p.field + p.arm + p.catch) / 3 * 0.3;
+    const fit = (p, pos) => p.pos === pos || (p.subPos || []).includes(pos) || fieldAt(p, pos) >= 45;
+    const defAt = pos => p => batScore(p) * 0.7 + (fieldAt(p, pos) + p.arm + p.catch) / 3 * 0.3;
     const lineup = [];
     const posOrder = ["C", "SS", "2B", "3B", "1B"];
     for (const pos of posOrder) {
-      let p = choose(bats.filter(x => fit(x, pos)), defScore);
-      if (!p) p = choose(bats, defScore);
+      let p = choose(bats.filter(x => fit(x, pos)), defAt(pos));
+      if (!p) p = choose(bats, defAt(pos));
       lineup.push({ player: p, pos });
     }
     const ofs = [];
     for (let i = 0; i < 3; i++) {
-      let p = choose(bats.filter(x => fit(x, "OF")), defScore);
-      if (!p) p = choose(bats, defScore);
+      let p = choose(bats.filter(x => fit(x, "OF")), defAt("OF"));
+      if (!p) p = choose(bats, defAt("OF"));
       ofs.push(p);
     }
-    ofs.sort((a, b) => (b.speed + b.field) - (a.speed + a.field));
+    ofs.sort((a, b) => (b.speed + fieldAt(b, "OF")) - (a.speed + fieldAt(a, "OF")));
     lineup.push({ player: ofs[0], pos: "CF" });
     ofs.slice(1).sort((a, b) => b.arm - a.arm).forEach((p, i) => lineup.push({ player: p, pos: i === 0 ? "RF" : "LF" }));
     lineup.push({ player: choose(bats, batScore), pos: "DH" });
@@ -130,19 +163,24 @@
     return order;
   }
 
-  function autoStarter(team, exclude) {
-    return team.players.filter(p => p.type === "pitcher" && p.role === "先発" && p.id !== exclude)
-      .sort((a, b) => b.ovr - a.ovr)[0];
+  function autoStarter(team, exclude, rest) {
+    // rest：疲れの残っている先発（疲れ25以上）は避ける（CPUのローテーション）
+    let c = team.players.filter(p => p.type === "pitcher" && p.role === "先発" && p.id !== exclude);
+    if (rest) { const fresh = c.filter(p => (p.fatigue || 0) < 25); if (fresh.length) c = fresh; else c = c.slice().sort((a, b) => (a.fatigue || 0) - (b.fatigue || 0)).slice(0, 1); }
+    return c.sort((a, b) => b.ovr - a.ovr)[0];
   }
 
   // ---------------- 試合 ----------------
   class Game {
     constructor(opts) {
-      this.teams = [opts.away, opts.home]; // 0=先攻(ビジター), 1=後攻(ホーム)
+      // 連戦の疲れ（opts.fatigue：選手id→疲れ）を能力に反映した写しで試合をする。opts.cpuSides のチームは疲れた選手を自動で休ませる
+      this.teams = [tiredTeam(opts.away, opts.fatigue), tiredTeam(opts.home, opts.fatigue)]; // 0=先攻(ビジター), 1=後攻(ホーム)
+      const byId = (t, p) => p ? (t.players.find(x => x.id === p.id) || p) : p;
       this.side = [0, 1].map(i => {
         const t = this.teams[i];
-        const order = (opts.lineups && opts.lineups[i]) || autoLineup(t);
-        const sp = (opts.starters && opts.starters[i]) || autoStarter(t);
+        const rest = !!(opts.cpuSides && opts.cpuSides.includes(i));
+        const order = ((opts.lineups && opts.lineups[i]) || autoLineup(t, rest)).map(o => ({ player: byId(t, o.player), pos: o.pos }));
+        const sp = byId(t, (opts.starters && opts.starters[i]) || autoStarter(t, null, rest));
         const inGame = new Set(order.map(o => o.player.id).concat([sp.id]));
         return {
           team: t,
@@ -240,12 +278,13 @@
       if (p.role === "先発" && this.runsThisHalf >= 4 && s.pc > 50) change = true;
       if (p.role !== "先発" && s.pc > this.pitchLimit(p)) change = true;
       // 9回のセーブ機会は抑え
-      const closer = d.bullpen.find(x => x.role === "抑え" && !d.used.has(x.id));
+      const closer = d.bullpen.find(x => x.role === "抑え" && !d.used.has(x.id) && (x.fatigue || 0) < 40);
       if (this.inning >= 9 && lead >= 1 && lead <= 3 && closer && p.role !== "抑え" && this.outs === 0 && this.balls === 0 && this.strikes === 0 && this.bases.every(x => !x)) change = true;
       if (this.inning === 8 && lead >= 0 && lead <= 3 && p.role === "先発" && s.pc > 85 && this.outs === 0) change = true;
       if (!change) return;
-      const avail = d.bullpen.filter(x => !d.used.has(x.id));
+      let avail = d.bullpen.filter(x => !d.used.has(x.id));
       if (!avail.length) return;
+      { const fresh = avail.filter(x => (x.fatigue || 0) < 40); if (fresh.length) avail = fresh; }   // 疲れている救援は使わない
       let next;
       if (this.inning >= 9 && lead >= 1 && lead <= 3 && closer) next = closer;
       else next = avail.filter(x => x.role !== "抑え").sort((a, b) => b.ovr - a.ovr)[lead >= 0 ? 0 : avail.length > 3 ? 3 : 0] || avail[0];
@@ -471,7 +510,8 @@
     }
     playInput(o) {
       const fielders = {};
-      for (const k of ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"]) fielders[k] = this.fielder(k);
+      // その守備位置の守備適性を守備力として渡す（本来の位置でなければ下がる）。スローイングは送球の正確さ
+      for (const k of ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"]) { const f = this.fielder(k); fielders[k] = f ? Object.assign({}, f, { field: fieldAt(f, k), thr: f.throw }) : f; }
       return Object.assign({
         batter: this.batter, bases: this.bases.slice(), outs: this.outs, fielders, park: this.park,
         running: this.strategy === "steal" || this.strategy === "hitrun",
@@ -805,7 +845,7 @@
     }
   }
 
-  const api = { K, STEAL, stealModel, skillOf, Game, autoLineup, autoStarter, PITCH_TYPES, GRID, ZONE_R, BALL_R, POS_NAME, FIELD_POS, R, courseName };
+  const api = { K, STEAL, stealModel, skillOf, fieldAt, aptKey, tiredCopy, FATIGUE, Game, autoLineup, autoStarter, PITCH_TYPES, GRID, ZONE_R, BALL_R, POS_NAME, FIELD_POS, R, courseName };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Engine = api;
 })(typeof window !== "undefined" ? window : globalThis);
