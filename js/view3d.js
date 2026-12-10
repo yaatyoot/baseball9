@@ -812,43 +812,73 @@ void main(void) {
 
     // ---- 捕球・送球の動き ----
     // 送球：投げる方を向き、腕をしならせて投げる。捕球：打球が近づいたらグラブを球へ伸ばす（低い球は腰を落とす）。捕ったらグラブを胸へ
-    function fielderAct(o, t, q, bq, A) {
+    // 捕球・送球：
+    //  フライ・ライナー（地面に落ちる前の球）はグラブを顔の前に構えて捕る。ゴロは腰を落として足の前でグラブを地面に付けて捕る。
+    //  捕ったらグラブを胸の前へ引き、投げる方へ体を向けて、グラブから投げる手へ持ち替えて投げる（球は手の中を移る）
+    function fielderAct(o, t, q, bq, A, air) {
       const p = o.f; if (p.gloveArm < 0) return;
-      const th = A.throws.find(th => t >= th.t0 - 0.28 && t < th.t0 + 0.32 && Math.hypot(th.from[0] - q[0], th.from[1] - q[1]) < 3);
+      const th = A.throws.find(th => t >= th.t0 - 0.3 && t < th.t0 + 0.32 && Math.hypot(th.from[0] - q[0], th.from[1] - q[1]) < 3);
+      const arm = p.arms[p.gloveArm], side = p.gloveArm === 0 ? -1 : 1, K = p.bodyK ? p.bodyK.a : 1;
+      const upd = (...ns) => { for (const n of ns) n.computeWorldMatrix(true); };
       if (th) {
-        const k = (t - (th.t0 - 0.28)) / 0.6, F = Poses.FIELD;
+        const k = (t - (th.t0 - 0.3)) / 0.62, F = Poses.FIELD;
         const face = Math.atan2(th.to[0] - q[0], th.to[1] - q[1]);
-        Poses.apply(p, Poses.sample([[0, F.gather], [0.42, F.cock], [0.5, F.release], [1, F.follow]], k), p.lefty, { ry: face });
-        p.hips.position.y += 0; return;
+        Poses.apply(p, Poses.sample([[0, F.gather], [0.42, F.cock], [0.48, F.release], [1, F.follow]], k), p.lefty, { ry: face });
+        o.hold = k < 0.48 ? (k < 0.18 ? "glove" : "hand") : null;   // 持ち替え：はじめはグラブ、途中から投げる手
+        o.hadBall = k < 0.48;
+        return;
       }
       const dx = bq[0] - q[0], dz = bq[2] - q[1], d = Math.hypot(dx, dz);
       const prev = o.dBall == null ? d : o.dBall; o.dBall = d;
-      const arm = p.arms[p.gloveArm], side = p.gloveArm === 0 ? -1 : 1;
-      if (d < 3.4 && bq[1] < 2.9 && (d < prev - 0.002 || d < 0.9)) {
-        // 捕りにいく：体を球へ向け、低い球は腰を落としてグラブを下げる
+      const coming = d < 3.4 && bq[1] < 2.9 && (d < prev - 0.002 || d < 0.9);
+      if (coming && !o.hadBall) {
         p.root.rotation.y = Math.atan2(dx, dz);
-        if (bq[1] < 0.8) Poses.apply(p, Poses.FIELD.grounder, p.lefty);
-        let tgt = V(bq[0], Math.max(0.12, bq[1]), bq[2]);
-        if (bq[1] > 1.1) {
-          // フライ・ライナー：グラブを顔の前に構えて捕る
-          for (const n of [p.root, p.hips, p.spine, p.chest, p.head]) n.computeWorldMatrix(true);
-          const hd = p.head.getAbsolutePosition(), fw = V(dx, 0, dz).normalize();
-          tgt = hd.add(fw.scale(0.24 * (p.bodyK ? p.bodyK.a : 1))).add(V(0, 0.04, 0));
+        const fw = V(Math.sin(p.root.rotation.y), 0, Math.cos(p.root.rotation.y));
+        let tgt;
+        if (air && bq[1] > 0.45) {
+          // フライ・ライナー：顔の前
+          upd(p.root, p.hips, p.spine, p.chest, p.head);
+          tgt = p.head.getAbsolutePosition().add(fw.scale(0.24 * K)).add(V(side * 0.03, 0.03, 0));
+        } else {
+          // ゴロ：腰を落とし、足の前の地面にグラブ
+          Poses.apply(p, Poses.FIELD.grounder, p.lefty);
+          upd(p.root);
+          tgt = p.root.getAbsolutePosition().add(fw.scale(0.34 * (p.legK || 1) + 0.12)).add(V(0, 0.1, 0));
         }
-        for (const n of [p.root, p.hips, p.spine, p.chest, arm.sh.parent, arm.sh]) n.computeWorldMatrix(true);
-        const sh = arm.sh.getAbsolutePosition(), v = tgt.subtract(sh), reach = 0.62 * (p.bodyK ? p.bodyK.a : 1);
+        upd(p.root, p.hips, p.spine, p.chest, arm.sh.parent, arm.sh);
+        const sh = arm.sh.getAbsolutePosition(), v = tgt.subtract(sh), reach = 0.62 * K;
         if (v.length() > reach) v.scaleInPlace(reach / v.length());
         solveArm(p, arm, sh.add(v), V(side * 0.6, -1, 0.2));
-        const had = d < 0.9;
-        if (had && !o.hadBall && window.SFX && !o.f._sfxT) { SFX.glove(); o.f._sfxT = 1; setTimeout(() => { o.f._sfxT = 0; }, 600); }   // 野手のグラブに収まる音
-        o.hadBall = had;
-      } else if (d < 1.2 && bq[1] < 2.2 && o.hadBall) {
-        // 捕ったあと：グラブを胸の前へ
-        for (const n of [p.root, p.hips, p.spine, p.chest, arm.sh.parent, arm.sh]) n.computeWorldMatrix(true);
-        const ch = p.chest.getAbsolutePosition(), fw = V(Math.sin(p.root.rotation.y), 0, Math.cos(p.root.rotation.y));
-        solveArm(p, arm, ch.add(fw.scale(0.22)).add(V(0, -0.05, 0)), V(side * 0.6, -1, 0.2));
-      } else o.hadBall = false;
+        o.hold = null;
+        if (d < 0.6) {
+          o.hadBall = true; o.hold = "glove";
+          if (window.SFX && !o.f._sfxT) { SFX.glove(); o.f._sfxT = 1; setTimeout(() => { o.f._sfxT = 0; }, 600); }   // グラブに収まる音
+        }
+      } else if (o.hadBall && d < 1.5 && bq[1] < 2.6) {
+        // 捕ったあと：グラブを胸の前へ引き、次に投げる方へ向く
+        const next = A.throws.find(x => x.t0 >= t - 0.05 && x.t0 < t + 1.5 && Math.hypot(x.from[0] - q[0], x.from[1] - q[1]) < 3);
+        if (next) p.root.rotation.y = Math.atan2(next.to[0] - q[0], next.to[1] - q[1]);
+        upd(p.root, p.hips, p.spine, p.chest, arm.sh.parent, arm.sh);
+        const fw = V(Math.sin(p.root.rotation.y), 0, Math.cos(p.root.rotation.y));
+        solveArm(p, arm, p.chest.getAbsolutePosition().add(fw.scale(0.22)).add(V(0, -0.05, 0)), V(side * 0.6, -1, 0.2));
+        o.hold = "glove";
+      } else { o.hadBall = false; o.hold = null; }
     }
+    // 見える球の位置：捕る野手に近づいたらグラブへ吸い込み、持っている間はグラブ（持ち替え後は投げる手）に、投げた直後は手から計算の軌道へつなぐ
+    function ballDisplay(bq, fl) {
+      let best = null;
+      for (const o of fl) if (o.hold || (o.f.gloveArm >= 0 && o.dBall != null && o.dBall < 1.4 && !o.hadBall && o.dBall < (o.dPrev2 == null ? 9 : o.dPrev2))) { if (!best || (o.dBall || 0) < (best.dBall || 0) || o.hold) best = o; }
+      for (const o of fl) o.dPrev2 = o.dBall;
+      if (!best) return bq;
+      const p = best.f, arm = best.hold === "hand" ? p.arms[p.throwArm] : p.arms[p.gloveArm];
+      arm.hand.computeWorldMatrix(true);
+      const hp = arm.hand.getAbsolutePosition();
+      const w = best.hold ? 1 : Math.max(0, Math.min(1, (1.4 - best.dBall) / 0.9));
+      const out = [bq[0] + (hp.x - bq[0]) * w, bq[1] + (hp.y - bq[1]) * w, bq[2] + (hp.z - bq[2]) * w];
+      if (best.hold) lastHandBall = { p: out.slice(), t: performance.now() };
+      return out;
+    }
+    let lastHandBall = null, dbgPlayT = null;
 
     let callMarks = [];
     // ---- グラブの目印 ----
@@ -925,11 +955,12 @@ void main(void) {
       const contact0 = (batAim && !opt.focus && b0) ? [batAim.x - b0[1], batAim.y - b0[2], 0.25 - b0[3]] : null;
       let tPrev = 0, fw = false, maxD = 0;
       await anim(A.dur * 1000, k => {
+        if (dbgPlayT != null) k = Math.min(1, dbgPlayT / A.dur);
         const t = k * A.dur, dt = t - tPrev; tPrev = t;
         const bq = at3(A.ball, t);
         // 打球はバットに当たった位置（投球の到達点）から飛び出す：最初の0.3秒で計算上の軌道へなめらかに寄せる
         if (contact0 && t < 0.3) { const w = 1 - t / 0.3, ww = w * w * (3 - 2 * w); bq[0] += contact0[0] * ww; bq[1] += contact0[1] * ww; bq[2] += contact0[2] * ww; }
-        ball.position.set(bq[0], Math.max(0.04, bq[1]), bq[2]); ball.rotation.x += 0.4;
+        const airNow = !!(landQ && t < landQ[0]);
         ballShadow.position.set(bq[0], 0.03, bq[2]);
         const bd = Math.hypot(bq[0], bq[2]); maxD = Math.max(maxD, bd);
         // 野手は打球への反応を見た目だけ先取りして動き出す（最初0.55秒先→2.5秒で0）
@@ -939,9 +970,15 @@ void main(void) {
           const q = at2s(o.keys, t + lead);
           o.f.root.position.x = q[0]; o.f.root.position.z = q[1];
           pose(o.f, q[0] - o.last[0], q[1] - o.last[1], dt, [bq[0], bq[2]]);
-          fielderAct(o, t, q, bq, A);
+          fielderAct(o, t, q, bq, A, airNow);
           smoothPerson(o.f, rdt);
           o.last = q;
+        }
+        {
+          // 球を見える位置へ（グラブ・手と一致させる）。手から離れた直後は 0.12 秒かけて軌道へ
+          let vb = ballDisplay(bq, fl);
+          if (vb === bq && lastHandBall) { const e = (performance.now() - lastHandBall.t) / 120; if (e < 1) { const w = 1 - e; vb = [bq[0] + (lastHandBall.p[0] - bq[0]) * w, bq[1] + (lastHandBall.p[1] - bq[1]) * w, bq[2] + (lastHandBall.p[2] - bq[2]) * w]; } else lastHandBall = null; }
+          ball.position.set(vb[0], Math.max(0.04, vb[1]), vb[2]); ball.rotation.x += 0.4;
         }
         for (const r of rs) {
           const q = at2s(r.keys, t);
@@ -1317,6 +1354,7 @@ void main(void) {
       resize: onResize, isFlying: () => flying,
       squareBunt,
       debugPitch(k) { dbgK = k; },
+      debugPlayT(t) { dbgPlayT = t; timeScale = 1e-6; },
       debugAim(x, y, r) { const e = zoneToWorld(x, y); batAim = { x: e.x, y: e.y }; ball.isVisible = true; ball.position.set(e.x, e.y, 0.25); batLoad = 1; batterPose(Poses.sample(swingBody(), r)); setBatPose(r); },
       debugStance(name) { batterPose(Poses.BAT[name]); batLoad = name === "load" || name === "stride" ? 1 : 0; setBatPose(0); },
       debugBunt() { squareBunt(); },
