@@ -367,7 +367,8 @@
       return {
         type: sel.type, brk, tx: sel.tx, ty: sel.ty, x, y, speed,
         dx: ptype.dx * sign * (0.25 + brk * 0.08), dy: (ptype.dy) * (0.25 + brk * 0.08) + (sel.type === "ストレート" ? 0.1 : 0),
-        flight: 18.44 / (speed / 3.6) * 1000, // ミリ秒
+        // 本塁まで届く時間（ミリ秒）：手から離れるのはプレートの約1.7m前、球は届くまでに少し遅くなる（平均で初速の95%）
+        flight: (18.44 - 1.7) / (speed / 3.6 * 0.95) * 1000,
       };
     }
 
