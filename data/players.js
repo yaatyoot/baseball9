@@ -1,4 +1,4 @@
-// 自動生成: 2026年成績から仕様書の換算表で算出。velo と pitches は仮の推定値。身長・体重・英字名はNPB公式（2026年12月）。守備適性(apt)・スローイング(throw)・疲労回復力(rec)・投手の守備(field)はNPB公式の2026年個人守備成績と年齢・出場試合数から算出
+// 自動生成: 2026年成績から仕様書の換算表で算出。velo と pitches は仮の推定値。身長・体重・英字名はNPB公式（2026年12月）。守備適性(apt)・スローイング(throw)・疲労回復力(rec)・投手の守備(field)はNPB公式の2026年個人守備成績と年齢・出場試合数から算出。フォームの型(form)は2026年12月に記事と知識で当て、分からない選手は上手・足上げ（form.srcに確認／推定／既定）
 window.TEAMS = [
  {
   "key": "hawks",
@@ -47,6 +47,11 @@ window.TEAMS = [
      "2B": 10,
      "3B": 18,
      "SS": 10
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -91,6 +96,11 @@ window.TEAMS = [
      "C": 12,
      "1B": 42,
      "OF": 29
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "推定"
     }
    },
    {
@@ -133,6 +143,11 @@ window.TEAMS = [
      "3B": 44,
      "SS": 31,
      "OF": 41
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -177,6 +192,11 @@ window.TEAMS = [
      "SS": 68,
      "C": 23,
      "OF": 40
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -219,6 +239,11 @@ window.TEAMS = [
      "2B": 30,
      "3B": 33,
      "SS": 26
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -263,6 +288,11 @@ window.TEAMS = [
      "2B": 10,
      "SS": 10,
      "OF": 16
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "推定"
     }
    },
    {
@@ -305,6 +335,11 @@ window.TEAMS = [
      "2B": 17,
      "3B": 20,
      "SS": 13
+    },
+    "form": {
+     "bat": "slide",
+     "pitch": null,
+     "src": "推定"
     }
    },
    {
@@ -347,6 +382,11 @@ window.TEAMS = [
      "2B": 16,
      "3B": 19,
      "SS": 12
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -389,6 +429,11 @@ window.TEAMS = [
      "2B": 42,
      "3B": 45,
      "SS": 38
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "推定"
     }
    },
    {
@@ -433,6 +478,11 @@ window.TEAMS = [
      "C": 12,
      "1B": 43,
      "OF": 31
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -477,6 +527,11 @@ window.TEAMS = [
      "2B": 23,
      "3B": 31,
      "SS": 18
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -519,6 +574,11 @@ window.TEAMS = [
      "3B": 32,
      "SS": 28,
      "OF": 24
+    },
+    "form": {
+     "bat": "slide",
+     "pitch": null,
+     "src": "推定"
     }
    },
    {
@@ -563,6 +623,11 @@ window.TEAMS = [
      "C": 10,
      "1B": 23,
      "OF": 10
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "推定"
     }
    },
    {
@@ -605,6 +670,11 @@ window.TEAMS = [
      "C": 17,
      "SS": 22,
      "OF": 34
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -649,6 +719,11 @@ window.TEAMS = [
      "1B": 55,
      "3B": 51,
      "SS": 47
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "推定"
     }
    },
    {
@@ -693,6 +768,11 @@ window.TEAMS = [
      "2B": 29,
      "3B": 36,
      "SS": 24
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "推定"
     }
    },
    {
@@ -735,6 +815,11 @@ window.TEAMS = [
      "2B": 21,
      "3B": 24,
      "SS": 17
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "推定"
     }
    },
    {
@@ -777,6 +862,11 @@ window.TEAMS = [
      "2B": 17,
      "3B": 20,
      "SS": 13
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -819,6 +909,12 @@ window.TEAMS = [
      "3B": 25,
      "SS": 13,
      "OF": 25
+    },
+    "form": {
+     "bat": "slide",
+     "pitch": null,
+     "src": "確認",
+     "note": "2025年6月からすり足打法（東スポ）"
     }
    },
    {
@@ -861,6 +957,11 @@ window.TEAMS = [
      "2B": 10,
      "3B": 13,
      "SS": 10
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -903,6 +1004,11 @@ window.TEAMS = [
      "3B": 37,
      "SS": 24,
      "OF": 34
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "推定"
     }
    },
    {
@@ -945,6 +1051,11 @@ window.TEAMS = [
      "3B": 21,
      "SS": 10,
      "OF": 18
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -990,7 +1101,12 @@ window.TEAMS = [
     "weight": 78,
     "en": "ITOH",
     "field": 50,
-    "rec": 55
+    "rec": 55,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "hawks-10",
@@ -1039,7 +1155,12 @@ window.TEAMS = [
     "weight": 89,
     "en": "UWASAWA",
     "field": 57,
-    "rec": 53
+    "rec": 53,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "推定"
+    }
    },
    {
     "id": "hawks-54",
@@ -1084,7 +1205,12 @@ window.TEAMS = [
     "weight": 104,
     "en": "OSUNA",
     "field": 50,
-    "rec": 55
+    "rec": 55,
+    "form": {
+     "bat": "kick",
+     "pitch": "tq",
+     "src": "推定"
+    }
    },
    {
     "id": "hawks-47",
@@ -1133,7 +1259,12 @@ window.TEAMS = [
     "weight": 84,
     "en": "OHZEKI",
     "field": 59,
-    "rec": 52
+    "rec": 52,
+    "form": {
+     "bat": "kick",
+     "pitch": "tq",
+     "src": "推定"
+    }
    },
    {
     "id": "hawks-19",
@@ -1182,7 +1313,12 @@ window.TEAMS = [
     "weight": 67,
     "en": "OHTSU",
     "field": 57,
-    "rec": 57
+    "rec": 57,
+    "form": {
+     "bat": "kick",
+     "pitch": "tq",
+     "src": "推定"
+    }
    },
    {
     "id": "hawks-38",
@@ -1227,7 +1363,12 @@ window.TEAMS = [
     "weight": 90,
     "en": "OGATA",
     "field": 50,
-    "rec": 52
+    "rec": 52,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "推定"
+    }
    },
    {
     "id": "hawks-64",
@@ -1272,7 +1413,12 @@ window.TEAMS = [
     "weight": 89,
     "en": "KAMICHATANI",
     "field": 58,
-    "rec": 55
+    "rec": 55,
+    "form": {
+     "bat": "kick",
+     "pitch": "tq",
+     "src": "推定"
+    }
    },
    {
     "id": "hawks-68",
@@ -1317,7 +1463,12 @@ window.TEAMS = [
     "weight": 77,
     "en": "KIMURA",
     "field": 58,
-    "rec": 59
+    "rec": 59,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "hawks-95",
@@ -1362,7 +1513,12 @@ window.TEAMS = [
     "weight": 87,
     "en": "KOBAYASHI",
     "field": 50,
-    "rec": 60
+    "rec": 60,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "hawks-18",
@@ -1411,7 +1567,12 @@ window.TEAMS = [
     "weight": 76,
     "en": "HSU",
     "field": 50,
-    "rec": 56
+    "rec": 56,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "推定"
+    }
    },
    {
     "id": "hawks-1",
@@ -1460,7 +1621,12 @@ window.TEAMS = [
     "height": 198,
     "weight": 101,
     "field": 45,
-    "rec": 52
+    "rec": 52,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "推定"
+    }
    },
    {
     "id": "hawks-40",
@@ -1505,7 +1671,12 @@ window.TEAMS = [
     "weight": 106,
     "en": "SUGIYAMA",
     "field": 45,
-    "rec": 64
+    "rec": 64,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "推定"
+    }
    },
    {
     "id": "hawks-26",
@@ -1550,7 +1721,13 @@ window.TEAMS = [
     "weight": 86,
     "en": "SUZUKI",
     "field": 39,
-    "rec": 67
+    "rec": 67,
+    "form": {
+     "bat": "kick",
+     "pitch": "side",
+     "src": "確認",
+     "note": "サイドスローのルーキー（高校野球ドットコム）"
+    }
    },
    {
     "id": "hawks-11",
@@ -1595,7 +1772,13 @@ window.TEAMS = [
     "weight": 86,
     "en": "TSUMORI",
     "field": 50,
-    "rec": 64
+    "rec": 64,
+    "form": {
+     "bat": "kick",
+     "pitch": "side",
+     "src": "確認",
+     "note": "サイドハンド（球団・名鑑の選手紹介）"
+    }
    },
    {
     "id": "hawks-30",
@@ -1640,7 +1823,12 @@ window.TEAMS = [
     "weight": 84,
     "en": "T.NAKAMURA",
     "field": 50,
-    "rec": 52
+    "rec": 52,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "hawks-63",
@@ -1685,7 +1873,12 @@ window.TEAMS = [
     "weight": 115,
     "en": "HERNANDEZ",
     "field": 50,
-    "rec": 59
+    "rec": 59,
+    "form": {
+     "bat": "kick",
+     "pitch": "tq",
+     "src": "推定"
+    }
    },
    {
     "id": "hawks-41",
@@ -1734,7 +1927,12 @@ window.TEAMS = [
     "weight": 86,
     "en": "MAEDA",
     "field": 55,
-    "rec": 60
+    "rec": 60,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "推定"
+    }
    },
    {
     "id": "hawks-49",
@@ -1783,7 +1981,12 @@ window.TEAMS = [
     "weight": 90,
     "en": "H.MATSUMOTO",
     "field": 58,
-    "rec": 61
+    "rec": 61,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "hawks-66",
@@ -1828,7 +2031,12 @@ window.TEAMS = [
     "weight": 84,
     "en": "Y.MATSUMOTO",
     "field": 58,
-    "rec": 64
+    "rec": 64,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "推定"
+    }
    },
    {
     "id": "hawks-35",
@@ -1877,7 +2085,12 @@ window.TEAMS = [
     "weight": 69,
     "en": "MOINELO",
     "field": 50,
-    "rec": 48
+    "rec": 48,
+    "form": {
+     "bat": "kick",
+     "pitch": "tq",
+     "src": "推定"
+    }
    }
   ]
  },
@@ -1928,6 +2141,11 @@ window.TEAMS = [
      "2B": 15,
      "3B": 18,
      "SS": 11
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -1970,6 +2188,11 @@ window.TEAMS = [
      "1B": 42,
      "SS": 34,
      "OF": 30
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2014,6 +2237,11 @@ window.TEAMS = [
      "3B": 44,
      "SS": 40,
      "OF": 36
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "推定"
     }
    },
    {
@@ -2056,6 +2284,11 @@ window.TEAMS = [
      "2B": 10,
      "3B": 13,
      "SS": 10
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2098,6 +2331,11 @@ window.TEAMS = [
      "C": 10,
      "1B": 40,
      "3B": 36
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2140,6 +2378,11 @@ window.TEAMS = [
      "2B": 56,
      "3B": 54,
      "OF": 40
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "推定"
     }
    },
    {
@@ -2182,6 +2425,11 @@ window.TEAMS = [
      "3B": 33,
      "SS": 21,
      "OF": 33
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2224,6 +2472,11 @@ window.TEAMS = [
      "1B": 35,
      "3B": 25,
      "SS": 21
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2266,6 +2519,11 @@ window.TEAMS = [
      "2B": 12,
      "3B": 15,
      "SS": 10
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "推定"
     }
    },
    {
@@ -2308,6 +2566,11 @@ window.TEAMS = [
      "3B": 32,
      "SS": 28,
      "OF": 24
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2350,6 +2613,11 @@ window.TEAMS = [
      "2B": 33,
      "3B": 36,
      "SS": 29
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "推定"
     }
    },
    {
@@ -2392,6 +2660,11 @@ window.TEAMS = [
      "2B": 16,
      "3B": 19,
      "SS": 12
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "推定"
     }
    },
    {
@@ -2434,6 +2707,11 @@ window.TEAMS = [
      "1B": 42,
      "SS": 34,
      "OF": 30
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2478,6 +2756,11 @@ window.TEAMS = [
      "OF": 46,
      "C": 11,
      "1B": 42
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2520,6 +2803,11 @@ window.TEAMS = [
      "OF": 50,
      "C": 10,
      "SS": 14
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2562,6 +2850,11 @@ window.TEAMS = [
      "C": 10,
      "2B": 18,
      "SS": 14
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2604,6 +2897,11 @@ window.TEAMS = [
      "3B": 33,
      "SS": 20,
      "OF": 30
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2646,6 +2944,11 @@ window.TEAMS = [
      "3B": 19,
      "SS": 10,
      "OF": 16
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2688,6 +2991,11 @@ window.TEAMS = [
      "2B": 25,
      "3B": 28,
      "SS": 21
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2730,6 +3038,11 @@ window.TEAMS = [
      "2B": 30,
      "SS": 26,
      "OF": 26
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2772,6 +3085,11 @@ window.TEAMS = [
      "3B": 31,
      "SS": 18,
      "OF": 28
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "推定"
     }
    },
    {
@@ -2817,6 +3135,11 @@ window.TEAMS = [
      "2B": 15,
      "3B": 22,
      "SS": 10
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2859,6 +3182,11 @@ window.TEAMS = [
      "C": 10,
      "1B": 36,
      "OF": 24
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2901,6 +3229,11 @@ window.TEAMS = [
      "3B": 39,
      "SS": 26,
      "OF": 36
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2943,6 +3276,11 @@ window.TEAMS = [
      "2B": 33,
      "3B": 36,
      "SS": 29
+    },
+    "form": {
+     "bat": "kick",
+     "pitch": null,
+     "src": "既定"
     }
    },
    {
@@ -2988,7 +3326,13 @@ window.TEAMS = [
     "weight": 80,
     "en": "ABE",
     "field": 50,
-    "rec": 42
+    "rec": 42,
+    "form": {
+     "bat": "kick",
+     "pitch": "side",
+     "src": "確認",
+     "note": "2026年にサイドスローへ転向（ベースボールチャンネル）"
+    }
    },
    {
     "id": "buffaloes-68",
@@ -3033,7 +3377,12 @@ window.TEAMS = [
     "weight": 78,
     "en": "IRIYAMA",
     "field": 58,
-    "rec": 59
+    "rec": 59,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-40",
@@ -3078,7 +3427,12 @@ window.TEAMS = [
     "weight": 98,
     "en": "IWASAKI",
     "field": 50,
-    "rec": 36
+    "rec": 36,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-00",
@@ -3127,7 +3481,12 @@ window.TEAMS = [
     "weight": 86,
     "en": "ESPINOZA",
     "field": 55,
-    "rec": 57
+    "rec": 57,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-49",
@@ -3172,7 +3531,12 @@ window.TEAMS = [
     "weight": 81,
     "en": "KATAYAMA",
     "field": 45,
-    "rec": 59
+    "rec": 59,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-94",
@@ -3217,7 +3581,12 @@ window.TEAMS = [
     "weight": 93,
     "en": "KAWASE",
     "field": 50,
-    "rec": 56
+    "rec": 56,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-22",
@@ -3266,7 +3635,12 @@ window.TEAMS = [
     "weight": 98,
     "en": "KURI",
     "field": 43,
-    "rec": 47
+    "rec": 47,
+    "form": {
+     "bat": "kick",
+     "pitch": "tq",
+     "src": "推定"
+    }
    },
    {
     "id": "buffaloes-35",
@@ -3311,7 +3685,12 @@ window.TEAMS = [
     "weight": 85,
     "en": "KOTAJIMA",
     "field": 50,
-    "rec": 52
+    "rec": 52,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-98",
@@ -3356,7 +3735,12 @@ window.TEAMS = [
     "weight": 90,
     "en": "GONDA",
     "field": 45,
-    "rec": 56
+    "rec": 56,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-95",
@@ -3401,7 +3785,12 @@ window.TEAMS = [
     "weight": 86,
     "en": "SAIKI",
     "field": 50,
-    "rec": 56
+    "rec": 56,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-93",
@@ -3446,7 +3835,12 @@ window.TEAMS = [
     "weight": 97,
     "en": "SATOH",
     "field": 45,
-    "rec": 56
+    "rec": 56,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-69",
@@ -3495,7 +3889,12 @@ window.TEAMS = [
     "weight": 113,
     "en": "HJELLE",
     "field": 55,
-    "rec": 52
+    "rec": 52,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "推定"
+    }
    },
    {
     "id": "buffaloes-17",
@@ -3544,7 +3943,12 @@ window.TEAMS = [
     "weight": 83,
     "en": "SOTANI",
     "field": 50,
-    "rec": 56
+    "rec": 56,
+    "form": {
+     "bat": "kick",
+     "pitch": "tq",
+     "src": "推定"
+    }
    },
    {
     "id": "buffaloes-96",
@@ -3593,7 +3997,12 @@ window.TEAMS = [
     "weight": 88,
     "en": "TAKASHIMA",
     "field": 57,
-    "rec": 57
+    "rec": 57,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-29",
@@ -3642,7 +4051,12 @@ window.TEAMS = [
     "weight": 82,
     "en": "TAJIMA",
     "field": 54,
-    "rec": 52
+    "rec": 52,
+    "form": {
+     "bat": "kick",
+     "pitch": "tq",
+     "src": "推定"
+    }
    },
    {
     "id": "buffaloes-13",
@@ -3687,7 +4101,12 @@ window.TEAMS = [
     "weight": 85,
     "en": "TERANISHI",
     "field": 58,
-    "rec": 56
+    "rec": 56,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-48",
@@ -3732,7 +4151,12 @@ window.TEAMS = [
     "weight": 86,
     "en": "TOUMATSU",
     "field": 50,
-    "rec": 60
+    "rec": 60,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-28",
@@ -3777,7 +4201,12 @@ window.TEAMS = [
     "weight": 88,
     "en": "TOMIYAMA",
     "field": 50,
-    "rec": 52
+    "rec": 52,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-54",
@@ -3822,7 +4251,12 @@ window.TEAMS = [
     "weight": 83,
     "en": "HIGASHIYAMA",
     "field": 50,
-    "rec": 56
+    "rec": 56,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-66",
@@ -3867,7 +4301,13 @@ window.TEAMS = [
     "weight": 95,
     "en": "SUZUKI",
     "field": 45,
-    "rec": 52
+    "rec": 52,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "確認",
+     "note": "2021年サイド、2022年からオーバースローに戻した（日刊ゲンダイ）"
+    }
    },
    {
     "id": "buffaloes-59",
@@ -3912,7 +4352,12 @@ window.TEAMS = [
     "weight": 84,
     "en": "PERDOMO",
     "field": 50,
-    "rec": 48
+    "rec": 48,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-42",
@@ -3957,7 +4402,12 @@ window.TEAMS = [
     "weight": 105,
     "en": "MACHADO",
     "field": 35,
-    "rec": 60
+    "rec": 60,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-65",
@@ -4002,7 +4452,12 @@ window.TEAMS = [
     "weight": 86,
     "en": "MIYAGUNI",
     "field": 50,
-    "rec": 60
+    "rec": 60,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-15",
@@ -4047,7 +4502,12 @@ window.TEAMS = [
     "weight": 86,
     "en": "MUKUNOKI",
     "field": 35,
-    "rec": 63
+    "rec": 63,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-19",
@@ -4092,7 +4552,12 @@ window.TEAMS = [
     "weight": 68,
     "en": "YAMAOKA",
     "field": 35,
-    "rec": 48
+    "rec": 48,
+    "form": {
+     "bat": "kick",
+     "pitch": "tq",
+     "src": "推定"
+    }
    },
    {
     "id": "buffaloes-21",
@@ -4137,7 +4602,12 @@ window.TEAMS = [
     "weight": 93,
     "en": "YAMAZAKI",
     "field": 58,
-    "rec": 64
+    "rec": 64,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "推定"
+    }
    },
    {
     "id": "buffaloes-57",
@@ -4182,7 +4652,12 @@ window.TEAMS = [
     "weight": 95,
     "en": "YAMADA",
     "field": 50,
-    "rec": 42
+    "rec": 42,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "既定"
+    }
    },
    {
     "id": "buffaloes-23",
@@ -4227,7 +4702,12 @@ window.TEAMS = [
     "weight": 83,
     "en": "YOSHIDA",
     "field": 50,
-    "rec": 56
+    "rec": 56,
+    "form": {
+     "bat": "kick",
+     "pitch": "over",
+     "src": "推定"
+    }
    }
   ]
  }
