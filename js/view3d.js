@@ -500,7 +500,9 @@ void main(void) {
     function setCam(mode, pos, target, speed, fov) { if (camLock && mode !== "dbg") return; camMode = mode; camGoal.pos = pos; camGoal.target = target; camGoal.speed = speed || 1; camGoal.fov = fov || FOV; }
     // 縦持ちのときは打者が画面に収まるよう広角にする
     const batFov = () => engine.getAspectRatio(cam) < 1 ? 1.1 : BAT_CAM.fov;
+    const DEF_BALL_K = 1.3 / BALL_S;
     function battingCam(instant) {
+      ball.scaling.setAll(1);
       setCam("bat", BAT_CAM.pos.clone(), BAT_CAM.target.clone(), 1, batFov());
       if (fielders.C) fielders.C.root.setEnabled(false); // 打撃・投球中は捕手を隠して球を見やすく
       if (instant) { cam.position.copyFrom(BAT_CAM.pos); camTarget = BAT_CAM.target.clone(); cam.fov = batFov(); }
@@ -829,6 +831,7 @@ void main(void) {
     async function playPlay(pl, opt) {
       opt = opt || {};
       const A = pl.anim;
+      ball.scaling.setAll(DEF_BALL_K);   // 守備の画面では少し小さく（実際の1.3倍）
       if (field2d && park2d) {
         // ファミスタ風の2D：本塁側の斜め上から球場全体を映し、ドット絵の選手を動かす
         flying = true; batter.root.setEnabled(false); callMarks = [];

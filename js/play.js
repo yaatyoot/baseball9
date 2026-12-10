@@ -42,7 +42,7 @@
 
   // ---- 打球の軌道（空気抵抗・バウンド・転がり・フェンス） ----
   // 調整値（打球の回転と揚力を入れて滞空時間が実際に近くなったので、外野手の出足・走者の判断・クッションの時間を合わせ直した）
-  const C = { drag: 0.007, lift: 0.0174, spinK: 1, side: 0.02, spin0: 300, spinLa: 10, spinSl: 120, ofReact: 1.5, ofV: 6.6, xbMargin: 0.3, caromR: 0.7, caromC: 0.3, runV: 7.35, xfer0: 0.6, xferK: 0.003, pReact: 0.45, pReactK: 0.003, pVG: 3.2, pVGK: 0.012, pReach: 0.65, pLiner: 0.25, pLinerK: 0.006 };
+  const C = { drag: 0.0063, lift: 0.012, spinK: 1, side: 0.02, spin0: 300, spinLa: 10, spinSl: 120, ofReact: 1.22, ofV: 6.75, xbMargin: 0.3, caromR: 0.7, caromC: 0.3, runV: 7.35, xfer0: 0.6, xferK: 0.003, pReact: 0.45, pReactK: 0.003, pVG: 3.2, pVGK: 0.012, pReach: 0.65, pLiner: 0.25, pLinerK: 0.006 };
   // 打球の回転（rpm）：上がる打球ほど強いバックスピン、ゴロはトップスピン
   const spinOf = la => la >= 4 ? Math.min(3000, C.spin0 + Math.max(0, la - C.spinLa) * C.spinSl) : -600 - (4 - la) * 60;
   // 揚力係数（Sawicki らの近似）：S = 回転の周速 ÷ 球速
@@ -102,7 +102,7 @@
           const r0 = Math.hypot(p.x, p.z), nearHome = r0 < 6;
           const dirt = nearHome || (r0 < 28 && Math.abs(p.x) + Math.abs(p.z - B45) > 26) || (r0 >= 28 && r0 < 45 && Math.abs(p.x) < 30 && p.z > 20);
           const steep = Math.abs(v.y) / (Math.hypot(v.x, v.y, v.z) || 1);   // 落ちてくる角度が急なほど前への勢いを失う
-          const e = nearHome ? 0.6 : dirt ? 0.5 : 0.4, fr = (bounced ? (dirt ? 0.93 : 0.86) : nearHome ? 0.62 : dirt ? 0.8 : 0.8) - (nearHome ? 0 : dirt ? 0.15 : 0.35) * steep;
+          const e = nearHome ? 0.55 : dirt ? 0.46 : 0.36, fr = (bounced ? (dirt ? 0.93 : 0.86) : nearHome ? 0.62 : dirt ? 0.8 : 0.8) - (nearHome ? 0 : dirt ? 0.15 : 0.35) * steep;
           const vy = -v.y * e; v.x *= fr; v.z *= fr; v.y = vy; bounced = true;
           if (vy < 0.7) { rolling = true; v.y = 0; }
         }
