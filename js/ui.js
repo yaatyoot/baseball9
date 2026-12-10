@@ -519,6 +519,8 @@
     let main = { ball: "ボール", strike: "ストライク", swstrike: "空振り", foul: "ファウル", hbp: "死球", bunt: "バント" }[res.call] || "";
     if (timing != null && res.call === "swstrike" && Math.abs(timing) < 170) main += timing < -60 ? "（早い）" : timing > 60 ? "（遅い）" : "";
     if (view && (res.call === "foul" || res.call === "inplay")) view.contactFx(res.batted ? clamp((res.batted.ev - 120) / 40, 0.4, 1.3) : 0.5);
+    // ファウル：打球がどこへ飛んだかを見せて、「ファウル」を大きく出す
+    if (res.call === "foul" && view && view.foulFx && !res.paEnd) { flash("ファウル", sub, 1300, true); await view.foulFx({ play: res.foulPlay, timing }); main = ""; }
     if (res.call === "inplay" && res.batted) {
       main = res.batted.text;
       if (res.batted.type === "hr") flash("HOME RUN!", res.batted.text.replace("ホームラン！", ""), 3200, true);
@@ -537,7 +539,7 @@
       else if (res.call === "hbp") main = "デッドボール";
     }
     if (res.steal && res.call !== "inplay" && res.call !== "hbp") main += res.steal.ok ? "　盗塁成功" : "　盗塁失敗";
-    if (!(res.batted && res.batted.bases === 4)) flash(main, sub, 1200);
+    if (!(res.batted && res.batted.bases === 4) && main) flash(main, sub, 1200);
     renderScore(); renderFeed(); updateBoard();
     await sleep(res.call === "inplay" ? 900 : 800);
     if (!G.over && hk !== G.inning + "-" + G.half) {

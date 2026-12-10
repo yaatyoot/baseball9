@@ -525,6 +525,40 @@ void main(void) {
     }
     // ---- 当たった瞬間の演出：光・火花・画面の揺れ ----
     let sparkTex = null;
+    // ---- ファウル：打球がどこへ飛んだか見せる（約1.2秒）。打者の後ろのカメラのまま球を目で追う ----
+    function foulFx(info) {
+      info = info || {};
+      const A = info.play && info.play.anim;
+      const st = batAim ? V(batAim.x, batAim.y, 0.25) : V(0, 0.9, 0.3);
+      let at;
+      if (A && A.ball && A.ball.length > 2) {
+        // 打球の計算がある（ライン際などの打球）：その軌道を見せる
+        const b0 = A.ball[0];
+        at = t => { const q = at3(A.ball, t); const w = Math.max(0, 1 - t / 0.25); return V(q[0] + (st.x - b0[1]) * w, Math.max(0.04, q[1] + (st.y - b0[2]) * w), q[2] + (st.z - b0[3]) * w); };
+      } else {
+        // タイミングから向きを決める：早いと引っ張り方向のライン外、遅いと逆方向、ほぼ合っていると真後ろへ高く
+        const px = batterLeft ? -1 : 1, tm = info.timing || 0;
+        let dir;
+        if (Math.abs(tm) < 35) dir = V((Math.random() - 0.5) * 0.4, 1.3 + Math.random() * 0.6, -1);
+        else if (tm < 0) dir = V(-px * (1 + Math.random() * 0.5), 0.5 + Math.random() * 0.5, 0.6 + Math.random() * 0.3);
+        else dir = V(px * (1 + Math.random() * 0.5), 0.4 + Math.random() * 0.6, 0.3 + Math.random() * 0.5);
+        const v0 = dir.normalize().scale(26 + Math.random() * 10);
+        at = t => { const p = st.add(v0.scale(t)).add(V(0, -4.9 * t * t, 0)); if (p.z < -12) p.z = -12; return p.y < 0.04 ? new B.Vector3(p.x, 0.04, p.z) : p; };
+      }
+      flying = true;
+      ball.isVisible = true; ball.scaling.setAll(2.2); ball.renderOutline = true; ball.outlineColor = new B.Color3(0.05, 0.05, 0.05); ball.outlineWidth = 0.012;
+      trailM.emissiveColor = new B.Color3(1, 1, 1); trailM.alpha = 0.7; startTrail(40, 0.05);
+      const tgt0 = BAT_CAM.target.clone();
+      return anim(1200, k => {
+        const t = k * 1.2, p = at(t);
+        ball.position.copyFrom(p);
+        // カメラは打者の後ろのまま、球の方へ少し向ける
+        setCam("bat", BAT_CAM.pos.clone(), B.Vector3.Lerp(tgt0, p, 0.35), 2, BAT_CAM.fov * 1.25);
+      }, false).then(() => {
+        stopTrail(); ball.isVisible = false; ball.scaling.setAll(1); ball.renderOutline = false;
+        flying = false; battingCam(false);
+      });
+    }
     function contactFx(strength) {
       const p = ball.position.clone();
       const fl = B.MeshBuilder.CreateSphere("fl", { diameter: 0.25 }, scene);
@@ -813,7 +847,7 @@ void main(void) {
 
     battingCam(true);
     return {
-      kind: "3d", busy: () => flying, setTeams, setBatter, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames, miniState,
+      kind: "3d", busy: () => flying, foulFx, setTeams, setBatter, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames, miniState,
       updateScoreboard: info => stadium.drawScoreboard(info),
       resize: onResize, isFlying: () => flying,
       squareBunt,
