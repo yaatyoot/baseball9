@@ -199,7 +199,7 @@ td.n { text-align: left; white-space: nowrap; }
 #game.retro #reqBtn { border-radius: 0; background: #000; }
 #game.retro #info, #game.retro #info2 { border-radius: 0; background: #000; border: 2px solid #fff; }
 #game.retro #msg { text-shadow: 2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000; letter-spacing: 1px; }
-#game.retro #msg.big { color: #f8b800; }
+#game.retro #msg.big { color: #f8b800; background: none !important; border: 0 !important; outline: 0 !important; }
 #game.retro .rk { border-radius: 0 !important; }
 
 /* ---- ファミコン風：タイトル・メニュー・選手交代などの画面もドット文字と角ばった枠に ---- */
@@ -212,7 +212,7 @@ body.retro .teamBtn, body.retro .seg, body.retro select, body.retro .pbtn { bord
 body.retro .teamBtn.sel, body.retro .seg button.sel, body.retro .pbtn.sel { background: #0000bc; color: #f8b800; border-color: #f8b800; }
 body.retro .seg { padding: 2px; gap: 2px; }
 body.retro .seg button { border: 0; }
-body.retro .big, body.retro .pbtn.go { background: #f83800; color: #fcfcfc; border: 3px solid #fcfcfc; }
+body.retro .big:not(#msg), body.retro .pbtn.go { background: #f83800; color: #fcfcfc; border: 3px solid #fcfcfc; }
 body.retro .note { color: #bcbcbc; }
 body.retro #sheetIn { background: #000 !important; border: 3px solid #fcfcfc !important; border-bottom: 0 !important; }
 body.retro #sheetIn h3 { color: #f8b800; }

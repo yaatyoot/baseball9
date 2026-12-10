@@ -429,6 +429,14 @@ void main(void) {
       const v0 = E.subtract(R).subtract(a.scale(0.5 * T * T)).scale(1 / T);
       return { R, T, at: t => R.add(v0.scale(t)).add(a.scale(0.5 * t * t)) };
     }
+    // 狙いのときに見せる変化球の道筋（画面の座標の点の列）
+    function previewPath(pt, throws) {
+      const fl = pt.type === "カーブ" ? 560 : pt.type === "ストレート" ? 420 : 470;
+      const path = pitchPath(Object.assign({ flight: fl }, pt), throws);
+      const out = [];
+      for (let i = 0; i <= 16; i++) { const q = path.at(path.T * (0.25 + 0.75 * i / 16)); const p = project(q.x, q.y, q.z); if (!p.behind) out.push(p); }
+      return out;
+    }
     function throwPitch(pt, throws, windup) {
       battingCam(false);
       const path = pitchPath(pt, throws);
@@ -847,7 +855,7 @@ void main(void) {
 
     battingCam(true);
     return {
-      kind: "3d", busy: () => flying, foulFx, setTeams, setBatter, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames, miniState,
+      kind: "3d", busy: () => flying, foulFx, previewPath, setTeams, setBatter, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames, miniState,
       updateScoreboard: info => stadium.drawScoreboard(info),
       resize: onResize, isFlying: () => flying,
       squareBunt,

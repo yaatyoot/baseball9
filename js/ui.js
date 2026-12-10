@@ -235,8 +235,29 @@
         ctx.beginPath(); ctx.moveTo(c.x - c.sx, c.y + t * c.sy); ctx.lineTo(c.x + c.sx, c.y + t * c.sy); ctx.stroke();
       }
     }
-    // 投球の狙い：ボールの絵
-    if (ui.showAim) { const p = z2s(ui.aim.x, ui.aim.y); drawBallIcon(p.x, p.y, Math.max(7, E.BALL_R * c.sx * 1.15), 1); }
+    // 投球の狙い：変化球は手元から狙い（最終着地点）まで曲がっていく道筋を点線で、狙いはボールの絵
+    if (ui.showAim) {
+      if (ui.pitchSel !== "ストレート" && view && view.previewPath && G && G.pitcher) {
+        const pp = (G.pitcher.pitches || []).find(x => x.name === ui.pitchSel);
+        const pts = view.previewPath({ type: ui.pitchSel, x: ui.aim.x, y: ui.aim.y, brk: pp ? pp.brk : 3 }, G.pitcher.throws);
+        if (pts.length > 1) {
+          ctx.save(); ctx.setLineDash([4, 4]); ctx.lineWidth = 2; ctx.strokeStyle = "rgba(248,216,120,.95)";
+          ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.stroke(); ctx.restore();
+        }
+      }
+      const p = z2s(ui.aim.x, ui.aim.y); drawBallIcon(p.x, p.y, Math.max(7, E.BALL_R * c.sx * 1.15), 1);
+    }
+    // 打つとき：相手の変化球が最後に来る場所（黄色い輪、だんだん濃く）
+    if (ui.incoming && !inPlay) {
+      const now = performance.now(), ic = ui.incoming;
+      if (now >= ic.from && now < ic.until) {
+        const p = z2s(ic.x, ic.y), a = Math.min(1, (now - ic.from) / 180), rr = Math.max(6, E.BALL_R * c.sx * 1.1);
+        ctx.save(); ctx.globalAlpha = a; ctx.strokeStyle = "#f8d878"; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(p.x, p.y, rr, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(p.x - rr - 4, p.y); ctx.lineTo(p.x - rr + 3, p.y); ctx.moveTo(p.x + rr - 3, p.y); ctx.lineTo(p.x + rr + 4, p.y); ctx.stroke();
+        ctx.restore();
+      }
+    }
     // 3Dが使えない時のボール
     if (!view && ui.ball2d) {
       const bb = ui.ball2d, now = performance.now();
@@ -406,6 +427,8 @@
     if (view && view.squareBunt && G.strategy === "bunt") setTimeout(() => { if (token === runToken) view.squareBunt(); }, windup * 0.4);
     if (!view) ui.ball2d = { pt, start: performance.now() + windup, flight: pt.flight };
     const releaseAt = arrive - pt.flight;
+    // 変化球の到達点：投げた瞬間から、球が最後に来る場所に印を出す
+    ui.incoming = pt.type !== "ストレート" ? { x: pt.x, y: pt.y, from: releaseAt, until: arrive + 120 } : null;
     window.__arrive = arrive;
     const sw = await new Promise(res => {
       let done = false;
