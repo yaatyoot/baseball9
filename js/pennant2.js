@@ -228,7 +228,7 @@
     s.history.push({ year: s.year, champ: s.post && s.post.jsWinner, rec: s.rec[s.my], rank: C.standings(T(s.my).league).findIndex(r => r.k === s.my) + 1, titles: s.titles });
     s.year++;
     s.rec = {}; Object.keys(s.rost).forEach(k => { s.rec[k] = { w: 0, l: 0, t: 0, rs: 0, ra: 0 }; });
-    s.bat = {}; s.pit = {}; s.fat = {};
+    s.bat = {}; s.pit = {}; s.fat = {}; s.inj = {}; s.injInfo = {}; s.recent = {}; s.cond = {};
     s.days = C.buildSchedule(s.year, s.leagues["パ"], s.leagues["セ"]);
     s.di = 0; s.post = null; s.allstar = null; s.titles = null; s.susp = null; s.goals = null; s.draft = null; s.fa = (s.fa || []).filter(id => P(id) && P(id).age < 38).slice(-60);
     // 自分の1軍は28人まで（あふれた分は2軍へ）

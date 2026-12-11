@@ -36,10 +36,81 @@
   function rosterIds(k) { return S.rost[k].ids; }
   function isFarm(k, id) { return S.rost[k].ni.includes(id); }
   // 試合に出る1軍だけの球団（試合の計算に渡す形）
+  // ケガ人は出られない。調子で能力が上下した写しを渡す
   function gameTeam(k) {
     const t = T(k);
-    const ids = rosterIds(k).filter(id => !isFarm(k, id));
-    return { key: t.key, name: t.name, short: t.short, color: t.color, color2: t.color2, league: t.league, uniform: t.uniform, players: ids.map(P) };
+    let ids = rosterIds(k).filter(id => !isFarm(k, id) && !injured(id));
+    // 1軍にケガ人が多くて足りないときは2軍から
+    const nb = ids.filter(id => P(id).type === "batter").length, np = ids.length - nb;
+    if (nb < 10 || np < 8) ids = ids.concat(rosterIds(k).filter(id => isFarm(k, id) && !injured(id) && (P(id).type === "batter" ? nb < 10 : np < 8)).slice(0, 4));
+    return { key: t.key, name: t.name, short: t.short, color: t.color, color2: t.color2, league: t.league, uniform: t.uniform, players: ids.map(id => withCond(P(id))) };
+  }
+  // ---- 調子（絶好調＋10／好調＋5／普通0／不調−5／絶不調−10。球速はその半分のkm/h） ----
+  const COND = ["絶不調", "不調", "普通", "好調", "絶好調"], COND_D = [-10, -5, 0, 5, 10], COND_IC = ["⬇︎⬇︎", "⬇︎", "→", "⬆︎", "⬆︎⬆︎"];
+  function condOf(id) {
+    if (!S.cond) S.cond = {};
+    if (S.cond[id] == null) S.cond[id] = [1, 2, 2, 2, 3][Math.floor(Math.random() * 5)];
+    return S.cond[id];
+  }
+  function withCond(p) {
+    const c = COND_D[condOf(p.id)]; if (!c) return p;
+    const q = Object.assign({}, p);
+    (p.type === "pitcher" ? ["control", "stamina", "field"] : ["meet", "power", "speed", "arm", "field", "catch", "throw"]).forEach(k => { q[k] = Math.max(1, Math.min(100, (p[k] || 50) + c)); });
+    if (p.type === "pitcher") q.velo = p.velo + Math.round(c / 2);
+    q.cond = condOf(p.id);
+    return q;
+  }
+  // 直近5試合（投手は5登板）の成績から調子を決める
+  function updateCond(G) {
+    S.recent = S.recent || {}; S.cond = S.cond || {};
+    for (const sd of G.side) for (const id of sd.used) {
+      const p = P(id); if (!p) continue;
+      const r = S.recent[id] || (S.recent[id] = []);
+      if (p.type === "pitcher") { const s = G.pitchStats.get(id); if (s) r.push([s.outs, s.r]); }
+      else { const s = G.stats.get(id); if (s && s.ab) r.push([s.ab, s.h]); }
+      while (r.length > 5) r.shift();
+      if (!r.length) continue;
+      const a = r.reduce((x, y) => [x[0] + y[0], x[1] + y[1]], [0, 0]);
+      let c;
+      // 少ない数字では決めない（打者は8打数、投手は3回以上）
+      if (p.type === "pitcher") { if (a[0] < 9) continue; const e = a[1] * 27 / a[0]; c = e < 1 ? 4 : e < 2.5 ? 3 : e < 4 ? 2 : e < 6 ? 1 : 0; }
+      else { if (a[0] < 8) continue; const v = a[1] / a[0]; c = v >= 0.4 ? 4 : v >= 0.3 ? 3 : v >= 0.2 ? 2 : v >= 0.1 ? 1 : 0; }
+      if (S.condUp && S.condUp[id] > 0) { c = Math.min(4, c + 1); if (--S.condUp[id] <= 0) delete S.condUp[id]; }
+      S.cond[id] = c;
+    }
+  }
+  // ---- ケガ（1シーズンにチーム3〜5人ほど。軽傷70%・中等度25%・重傷5%。期間は試合数で数える） ----
+  const injured = id => !!(S.inj && S.inj[id] > 0);
+  function injuries(G) {
+    S.inj = S.inj || {};
+    const games = myGamesTotal() || 21, rate = 3.3 / games / 13;
+    for (const sd of G.side) {
+      for (const id of sd.used) {
+        const p = P(id); if (!p || injured(id)) continue;
+        const f = S.fat[id] || 0;
+        if (Math.random() < rate * (f >= 80 ? 2 : 1)) {
+          const r = Math.random(), sev = r < 0.7 ? 0 : r < 0.95 ? 1 : 2;
+          const n = sev === 0 ? 1 : sev === 1 ? 2 + Math.floor(Math.random() * 2) : 4 + Math.floor(Math.random() * 5);
+          const part = p.type === "pitcher" ? ["肩", "ひじ", "腰", "足"][Math.floor(Math.random() * 4)] : ["肩", "足", "腰", "手首"][Math.floor(Math.random() * 4)];
+          S.inj[id] = n; S.injInfo = S.injInfo || {}; S.injInfo[id] = { sev, part };
+          if (sd.team.key === S.my) S.news.unshift(`ケガ：${p.name}（${part}・${["軽傷", "中等度", "重傷"][sev]}、${n}試合欠場）`);
+        }
+      }
+      // ケガの残りを1試合ずつ減らす（重傷から戻ったら、その部位の能力が少し下がる）
+      for (const id of rosterIds(sd.team.key)) {
+        if (!(S.inj[id] > 0) || sd.used.has(id)) continue;
+        if (--S.inj[id] <= 0) {
+          delete S.inj[id];
+          const info = (S.injInfo || {})[id];
+          if (info && info.sev === 2) {
+            const keys = { "肩": ["arm", "velo"], "ひじ": ["control", "velo"], "足": ["speed"], "腰": ["power", "stamina"], "手首": ["meet"] }[info.part] || [];
+            let q = P(id); keys.forEach(k => { if (q[k] != null) q = Growth.add(q, k, k === "velo" ? -2 : -(3 + Math.floor(Math.random() * 3))); }); setP(q);
+          }
+          if (S.injInfo) delete S.injInfo[id];
+          if (sd.team.key === S.my) S.news.unshift(`${P(id).name}がケガから復帰`);
+        }
+      }
+    }
   }
   // 1軍28人（投手12人＋野手16人が目安）を総合力の高い順に決める
   function autoFarm(ids) {
@@ -222,7 +293,7 @@
     const ra = S.rec[a.team.key], rh = S.rec[h.team.key];
     ra.rs += a.runs; ra.ra += h.runs; rh.rs += h.runs; rh.ra += a.runs;
     if (G.winner === 0) { ra.w++; rh.l++; } else if (G.winner === 1) { rh.w++; ra.l++; } else { ra.t++; rh.t++; }
-    applyFatigue(G);
+    applyFatigue(G); updateCond(G); injuries(G);
     return recordStats(G);
   }
   // 疲れ：その球団の全員が少し回復してから、出た選手に疲れがたまる
@@ -392,7 +463,7 @@
       const { h, a } = postGameSetup(sr);
       const mine = h === S.my || a === S.my;
       const G = userG && mine ? userG : simGame({ h, a }, { day: isDay, date });
-      applyFatigue(G);
+      applyFatigue(G); updateCond(G); injuries(G);
       if (mine) afterMyGame(G, {}, null);
       sr.g++;
       const hiSide = G.side[0].team.key === sr.hi ? 0 : 1;
@@ -669,7 +740,9 @@
   // ---- チーム管理：オーダー・先発・1軍2軍・選手詳細 ----
   let teamTab = "order";
   const POSN = Object.assign({ OF: "外" }, E.POS_NAME);
-  const fatTxt = id => { const f = S.fat[id] || 0; return f >= 45 ? `<b class="lose">疲れ${Math.round(f)}</b>` : f >= 20 ? `やや疲れ${Math.round(f)}` : ""; };
+  const fatTxt = id => condTxt(id) + fatTxt0(id);
+  const condTxt = id => (injured(id) ? `<b class="lose">ケガ残り${S.inj[id]}試合</b> ` : "") + `<span title="調子">${COND_IC[condOf(id)]}</span> `;
+  const fatTxt0 = id => { const f = S.fat[id] || 0; return f >= 45 ? `<b class="lose">疲れ${Math.round(f)}</b>` : f >= 20 ? `やや疲れ${Math.round(f)}` : ""; };
   function renderTeam() {
     const myT = gameTeam(S.my);
     const seg = `<div class="mseg" id="tmT">${[["order", "オーダー"], ["roster", "1軍・2軍"], ["train", "練習"], ["stats", "成績"]].map(([v, n]) => `<button data-v="${v}" class="${teamTab === v ? "sel" : ""}">${n}</button>`).join("")}</div>`;
@@ -833,7 +906,8 @@
         ${item("scP", "スカウト（選手）", "CPU選手か新人候補1人の詳細が分かる（そのシーズン中）", 1000)}
         ${item("scT", "スカウト（球団）", "CPU球団1つの全選手の詳細が分かる（そのシーズン中）", 15000)}
         ${item("scA", "スカウト（候補追加）", "次の新人ドラフトの候補が5人増える", 10000)}
-        <div class="note2">治療・調子アップは、ケガと調子の仕組みを入れたあとに売ります</div></div>
+        ${item("heal", "治療", "ケガの残りが半分になる", 5000)}
+        ${item("cond", "調子アップ", "選手1人の調子が1段階上がる（次の3試合も上がりやすい）", 2000)}</div>
       `;
     $("#pBody").insertAdjacentHTML("afterbegin", PennantX.offerHTML() + `<div class="card"><h4>トレード</h4><div class="note2">${PennantX.tradeOpen() ? "CPU球団と交渉します。相手にとって得なら受けてくれます（期限は7月31日）" : "トレードの期限（7月31日）を過ぎました。オフシーズンにまたできます"}</div><button class="mbtn sub" id="trOpen" ${PennantX.tradeOpen() ? "" : "disabled"}>トレードを申し込む</button></div>`);
     $("#trOpen").onclick = () => PennantX.tradeUI();
@@ -843,15 +917,18 @@
     $("#cvX").onclick = () => { if (S.team.xp < 100) return; S.team.xp -= 100; S.team.funds += 500; save(); render(); };
     $("#giveX").onclick = () => pickPlayer("経験点を渡す選手", id => { const v = Number(prompt(`${P(id).name}に渡す経験点（チーム ${S.team.xp}）`, Math.min(500, S.team.xp))); if (!(v > 0) || v > S.team.xp) return; S.team.xp -= v; S.xp[id] = (S.xp[id] || 0) + v; spendAuto(id); save(); render(); });
     $$("#pBody [data-shop]").forEach(b => b.onclick = () => {
-      const k = b.dataset.shop, price = { trP: 3000, trT: 8000, fat: 1000, scP: 1000, scT: 15000, scA: 10000 }[k];
+      const k = b.dataset.shop, price = { trP: 3000, trT: 8000, fat: 1000, scP: 1000, scT: 15000, scA: 10000, heal: 5000, cond: 2000 }[k];
       if (S.team.funds < price) return;
       if (k === "scP") return PennantX.scoutPlayer();
       if (k === "scT") return PennantX.scoutTeam();
       if (k === "scA") return PennantX.scoutAdd();
       if (k === "trT") { S.team.funds -= price; S.boost.team = (S.boost.team || 0) + 3; save(); render(); return; }
-      pickPlayer(k === "trP" ? "練習する選手" : "疲れを取る選手", id => {
+      pickPlayer({ trP: "練習する選手", fat: "疲れを取る選手", heal: "治療する選手", cond: "調子を上げる選手" }[k], id => {
+        if (k === "heal" && !injured(id)) return alert("その選手はケガをしていません");
         S.team.funds -= price;
         if (k === "trP") S.boost.p[id] = (S.boost.p[id] || 0) + 7;
+        else if (k === "heal") S.inj[id] = Math.max(1, Math.ceil(S.inj[id] / 2));
+        else if (k === "cond") { S.cond = S.cond || {}; S.cond[id] = Math.min(4, condOf(id) + 1); S.condUp = S.condUp || {}; S.condUp[id] = 3; }
         else { const f = (S.fat[id] || 0) - 50; if (f > 0.5) S.fat[id] = f; else delete S.fat[id]; }
         save(); render();
       });
@@ -859,7 +936,7 @@
   }
   function pickPlayer(title, cb) {
     const ids = rosterIds(S.my).slice().sort((a, b) => P(b).ovr - P(a).ovr);
-    A().sheet(`<h3>${esc(title)}</h3>${ids.map(id => `<button class="lrow" data-pp="${id}"><span class="nm">${esc(P(id).name)}</span><span class="v">総合${P(id).ovr}${S.fat[id] ? "・疲れ" + Math.round(S.fat[id]) : ""}${S.boost.p[id] ? "・練習中" : ""}</span></button>`).join("")}`);
+    A().sheet(`<h3>${esc(title)}</h3>${ids.map(id => `<button class="lrow" data-pp="${id}"><span class="nm">${esc(P(id).name)}</span><span class="v">${condTxt(id)}総合${P(id).ovr}${S.fat[id] ? "・疲れ" + Math.round(S.fat[id]) : ""}${S.boost.p[id] ? "・練習中" : ""}</span></button>`).join("")}`);
     $$("#msheetIn [data-pp]").forEach(b => b.onclick = () => { A().closeSheet(); cb(b.dataset.pp); });
   }
 
