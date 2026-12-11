@@ -134,7 +134,7 @@
   }
 
   // ================= 育成（経験点・練習方針・等級） =================
-  const ABF = ["meet", "power", "speed", "arm", "field", "catch", "throw", "rec", "traj", "velo", "control", "stamina", "pitches", "ovr", "age", "apt", "skills", "role", "pos"];
+  const ABF = ["meet", "power", "speed", "arm", "field", "catch", "throw", "rec", "traj", "velo", "control", "stamina", "pitches", "ovr", "age", "apt", "skills", "role", "pos", "look", "form", "name", "no", "height", "weight", "throws", "bats"];
   function setP(q) { PL[q.id] = q; const m = {}; ABF.forEach(k => { if (q[k] !== undefined) m[k] = q[k]; }); S.pmods[q.id] = m; }
   const myGamesTotal = () => S.days.filter(x => x.games.some(y => y.h === S.my || y.a === S.my)).length || 21;
   const XPF = () => 72 / myGamesTotal();
@@ -773,9 +773,22 @@
         ${Growth.keysOf(p).map(([k, n]) => { const c = Growth.costUp(p, k), ok = Growth.canUp(p, k, g) && pool >= c; return `<button class="lrow" data-buy="${k}" ${ok ? "" : "disabled style='opacity:.45'"}><span class="nm">${esc(n)} ${Growth.valueOf(p, k)}${k === "velo" ? "km" : ""} → +1</span><span class="v">${isFinite(c) ? c.toLocaleString() : "-"}</span></button>`; }).join("")}
         ${g < 4 ? `<button class="lrow" data-grade="1" ${pool >= Growth.GRADE_BUY[g + 1] ? "" : "disabled style='opacity:.45'"}><span class="nm">等級を${Growth.GRADES[g + 1]}に上げる（上限${Growth.GRADE_CAP[g + 1]}）</span><span class="v">${Growth.GRADE_BUY[g + 1].toLocaleString()}</span></button>` : ""}
         ${p.type === "pitcher" && (p.pitches || []).length < 5 ? `<button class="lrow" data-newp="1" ${pool >= 1000 ? "" : "disabled style='opacity:.45'"}><span class="nm">新しい球種を覚える（変化量1）</span><span class="v">1,000</span></button>` : ""}
-        <div class="note2">個人の経験点から先に使い、足りない分はチーム経験点から使います</div>`;
+        <div class="note2">個人の経験点から先に使い、足りない分はチーム経験点から使います</div>
+        <div class="lg">特殊能力（通常300・金特1,500・マイナスの解消200・ランクは1つ上げるごとに100〜500）</div>
+        ${skillShop(p, pool)}`;
     }
     A().sheet(`<h3>${esc(p.no != null ? p.no + " " : "")}${esc(p.name)}</h3><div class="note2">${p.age}歳　${esc(p.throws)}投${esc(p.bats)}打　${p.type === "pitcher" ? esc(p.role) : esc(POSN[p.pos] || p.pos)}　総合${hide ? Growth.GRADES[Growth.gradeIdx(p.ovr)] : p.ovr}　${esc(T(teamOf(id)) ? T(teamOf(id)).short : "")}${S.fat[id] ? "　疲れ" + Math.round(S.fat[id]) : ""}</div>${ab}${potTxt}${sk}${st}${buy}`);
+    $$("#msheetIn [data-sk]").forEach(b => b.onclick = () => {
+      const name = b.dataset.sk, q = P(id), cur = (q.skills || []).slice(), [, kd] = Skills.kind(name);
+      const curRank = cur.map(Skills.parse).find(x => x[0] === name);
+      const c = Skills.price(name, curRank ? curRank[1] : null);
+      if ((S.xp[id] || 0) + S.team.xp < c) return;
+      let next;
+      if (kd === "minus") next = cur.filter(x => x !== name);
+      else if (kd === "rank") { const r = curRank ? curRank[1] : "D"; const nr = Skills.RANK[Skills.RANK.indexOf(r) - 1]; if (!nr) return; next = cur.filter(x => Skills.parse(x)[0] !== name).concat(nr === "D" ? [] : [name + nr]); }
+      else next = cur.concat([name]);
+      pay(c); setP(Object.assign({}, q, { skills: next })); save(); playerDetail(id);
+    });
     const pay = c => { const a = Math.min(S.xp[id] || 0, c); S.xp[id] = (S.xp[id] || 0) - a; S.team.xp -= c - a; };
     $$("#msheetIn [data-buy]").forEach(b => b.onclick = () => { const k = b.dataset.buy, c = Growth.costUp(P(id), k); if ((S.xp[id] || 0) + S.team.xp < c || !Growth.canUp(P(id), k, gi(id))) return; pay(c); setP(Growth.up(P(id), k)); S.grade[id] = gi(id); save(); playerDetail(id); });
     $$("#msheetIn [data-grade]").forEach(b => b.onclick = () => { const g = gi(id), c = Growth.GRADE_BUY[g + 1]; if ((S.xp[id] || 0) + S.team.xp < c) return; pay(c); S.grade[id] = g + 1; save(); playerDetail(id); });
@@ -786,6 +799,17 @@
       if ((S.xp[id] || 0) + S.team.xp < 1000) return;
       pay(1000); const r = Object.assign({}, q, { pitches: (q.pitches || []).map(x => Object.assign({}, x)).concat([{ name, brk: 1 }]) }); r.ovr = Growth.ovr(r); setP(r); save(); playerDetail(id);
     });
+  }
+  // 経験点で買える特殊能力
+  function skillShop(p, pool) {
+    const L = Skills.L[p.type === "pitcher" ? "pit" : "bat"], cur = p.skills || [];
+    const btn = (name, label, c, ok) => `<button class="lrow" data-sk="${esc(name)}" ${ok && pool >= c ? "" : "disabled style='opacity:.45'"}><span class="nm">${esc(label)}</span><span class="v">${isFinite(c) ? c.toLocaleString() : "-"}</span></button>`;
+    let h = "";
+    for (const name of L.rank) { const r = (cur.map(Skills.parse).find(x => x[0] === name) || [])[1] || "D"; const nr = Skills.RANK[Skills.RANK.indexOf(r) - 1]; h += btn(name, `${name}${r} → ${nr || "-"}`, nr ? Skills.price(name, r) : Infinity, !!nr); }
+    for (const name of L.minus) if (cur.includes(name)) h += btn(name, `${name}（マイナス）を消す`, 200, true);
+    for (const name of L.plus) if (!cur.includes(name)) h += btn(name, name, 300, true);
+    for (const name of L.gold) if (!cur.includes(name)) h += btn(name, `★${name}（金特）`, 1500, true);
+    return h;
   }
   function renderMore() {
     const D = daily();
@@ -889,5 +913,30 @@
     P, setP, T, TB, BASE, rosterIds, isFarm, gameTeam, autoFarm, buildSchedule, buildPL, save, standings, teamOf, render, ensureScreen, springCamp, playerDetail, pickPlayer,
     esc, label, parseD, ymd, click, gi, simGame, avg, era, f3, POSN, logo, busy, A, parkOf, reward, giveXp, applyFatigue, setTab: t => { tab = t; }, store,
   };
-  window.Pennant = { newPennant, open, heroHTML, slotLabel, _state: () => S, _playDay: playDay, _postDay: postDay, _allStar: allStarGame, _PL: () => PL };
+  // 作った選手を、セーブの自分の球団に入れる
+  function addCreated(slot, cp) {
+    const prev = S, prevSlot = SLOT;
+    if (!load(slot)) return "セーブが見つかりません";
+    let msg;
+    const r = S.rost[S.my];
+    if (r.ids.length >= 40) msg = "保有が40人なので入れられません（自由契約で空きを作ってください）";
+    else {
+      const id = "c-" + cp.cid + "-" + S.year;
+      if (r.ids.includes(id)) msg = "もう入っています";
+      else { S.extra = S.extra || {}; S.extra[id] = Object.assign({}, cp, { id }); PL[id] = S.extra[id]; r.ids.push(id); r.ni.push(id); save(); msg = `${cp.name}を${T(S.my).short}の2軍に入れました`; }
+    }
+    if (prev && prev !== S) { S = prev; SLOT = prevSlot; buildPL(); }
+    return msg;
+  }
+  // 1試合用：セーブの自分の球団（1軍）
+  function teamFromSlot(slot) {
+    const s = store.get("b9.slot" + slot, null); if (!s) return null;
+    const prev = S; S = s;
+    try {
+      const t = T(s.my), ids = s.rost[s.my].ids.filter(id => !s.rost[s.my].ni.includes(id));
+      const pl = id => Object.assign({}, BASE[id] || (s.extra || {})[id], (s.pmods || {})[id] || {});
+      return { key: t.key === "orig_me" ? "orig_me" : t.key, name: t.name, short: t.short, color: t.color, color2: t.color2, league: t.league, uniform: t.uniform, park: t.park || Parks.ofTeam(t.key), players: ids.map(pl).filter(p => p && p.id) };
+    } finally { S = prev; }
+  }
+  window.Pennant = { addCreated, teamFromSlot, newPennant, open, heroHTML, slotLabel, _state: () => S, _playDay: playDay, _postDay: postDay, _allStar: allStarGame, _PL: () => PL };
 })();

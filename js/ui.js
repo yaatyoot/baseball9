@@ -93,7 +93,7 @@
     view.updateScoreboard({
       teams: G.side.map(s => ({ name: s.team.key === "hawks" ? "HAWKS" : s.team.key === "buffaloes" ? "ORIX" : s.team.short, runs: s.runs, hits: s.hits })),
       lines: G.side.map(s => s.lineScore),
-      batter: b ? b.name : "", sub: b ? `${E.POS_NAME[G.off.order[G.off.bat].pos]}　打率${b.stats ? b.stats.avg.toFixed(3).replace(/^0/, "") : "-"}　${b.stats ? b.stats.hr : 0}本` : "",
+      batter: b ? b.name : "", sub: b ? `${E.POS_NAME[G.off.order[G.off.bat].pos]}　打率${b.stats && b.stats.avg != null ? b.stats.avg.toFixed(3).replace(/^0/, "") : "-"}　${(b.stats && b.stats.hr) || 0}本` : "",
       bso: G.over ? "" : `B${G.balls} S${G.strikes} O${G.outs}`, pitch: ui.lastSpeed,
     });
   }
@@ -114,7 +114,7 @@
     if (!G.over) {
       const b = G.batter, p = G.pitcher, s = G.st(b), ps = G.ps(p);
       const slot = G.off.order[G.off.bat];
-      $("#info").innerHTML = `${G.off.bat + 1}番 ${E.POS_NAME[slot.pos]} <b>${b.name}</b><br>打率${b.stats ? b.stats.avg.toFixed(3).replace(/^0/, "") : "-"} ${rk("ミ", b.meet)} ${rk("パ", b.power)} ${rk("走", b.speed)}<br>今日 ${s.ab}打数${s.h}安打`;
+      $("#info").innerHTML = `${G.off.bat + 1}番 ${E.POS_NAME[slot.pos]} <b>${b.name}</b><br>打率${b.stats && b.stats.avg != null ? b.stats.avg.toFixed(3).replace(/^0/, "") : "-"} ${rk("ミ", b.meet)} ${rk("パ", b.power)} ${rk("走", b.speed)}<br>今日 ${s.ab}打数${s.h}安打`;
       $("#info2").innerHTML = `投手 <b>${p.name}</b><br>${p.velo}km ${rk("制", p.control)} ${rk("ス", p.stamina)}${skillsHTML(p)}<br>${ps.pc}球`;
       // 打者・投手の情報は打席の最初だけ数秒出す
       const abKey = `${G.inning}-${G.half}-${b.id}-${p.id}-${G.outs}`;

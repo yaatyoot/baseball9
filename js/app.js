@@ -21,6 +21,13 @@
   const logo = t => `<span class="tlogo" style="background:${t.color};border-color:${t.color2};color:${light(t.color) ? "#111" : "#fff"}">${esc(t.short.slice(0, 1))}</span>`;
   function light(hex) { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150; }
   const teamBy = k => TEAMS.find(t => t.key === k);
+  // 1試合で使える球団：実在12球団、ペナントの自分の球団（セーブ1〜3）、作った選手のチーム
+  function exTeam(k) {
+    if (k === "created") return window.Create && Create.list().length ? Create.team() : null;
+    const m = /^slot(\d)$/.exec(k || ""); if (m) { const t = window.Pennant && Pennant.teamFromSlot(+m[1]); return t ? Object.assign({}, t, { key: k === "slot" ? t.key : t.key, slotKey: k }) : null; }
+    return teamBy(k);
+  }
+  const keyOf = t => t.slotKey || t.key;
 
   function sheet(html) { $("#msheetIn").innerHTML = html + `<button class="close" id="msClose">閉じる</button>`; $("#msheet").classList.add("on"); $("#msClose").onclick = closeSheet; }
   function closeSheet() { $("#msheet").classList.remove("on"); }
@@ -59,8 +66,8 @@
   const ex = Object.assign({ away: "buffaloes", home: "hawks", side: 1, park: null, day: false, inn: 9, sp: null }, store.get("b9.exh", {}));
   function exhibition() {
     GameUI.show("exh");
-    const A = teamBy(ex.away) || TEAMS[1], H = teamBy(ex.home) || TEAMS[0];
-    if (!ex.park || !Parks.BY[ex.park]) ex.park = Parks.ofTeam(H.key);
+    const A = exTeam(ex.away) || TEAMS[1], H = exTeam(ex.home) || TEAMS[0];
+    if (!ex.park || !Parks.BY[ex.park]) ex.park = H.park || Parks.ofTeam(H.key) || "p_hawks";
     const my = ex.side ? H : A;
     const sps = my.players.filter(p => p.type === "pitcher" && p.role === "先発").sort((a, b) => b.ovr - a.ovr);
     if (!sps.some(p => p.id === ex.sp)) ex.sp = "";
@@ -70,7 +77,7 @@
     $("#exh").innerHTML = `
       <div class="hdr"><button class="back" id="xBack">‹</button><h2>1試合だけ遊ぶ</h2></div>
       <div class="card"><div class="vs">${pick(A, 0, "先攻（ビジター）")}<span class="vsT">VS</span>${pick(H, 1, "後攻（ホーム）")}</div>
-        <div class="note2">使える球団：実在12球団（自分のペナント球団・作った選手のチームは、その機能を作ったあとに選べるようになります）</div></div>
+        <div class="note2">使える球団：実在12球団、ペナントの自分の球団、作った選手のチーム</div></div>
       <div class="card"><h4>操作する側</h4><div class="mseg" id="xSide"><button data-v="0" class="${ex.side === 0 ? "sel" : ""}">先攻 ${esc(A.short)}</button><button data-v="1" class="${ex.side === 1 ? "sel" : ""}">後攻 ${esc(H.short)}</button></div>
         <h4>${esc(my.short)}の先発投手</h4>
         <select id="xSp"><option value="">おまかせ</option>${sps.map(p => `<option value="${p.id}" ${p.id === ex.sp ? "selected" : ""}>${esc(p.name)}（総合${p.ovr}・${p.velo}km）</option>`).join("")}</select></div>
@@ -109,10 +116,14 @@
   }
   function pickTeam(i) {
     const cur = i ? ex.home : ex.away, other = i ? ex.away : ex.home;
-    const grp = lg => `<div class="lg">${lg}・リーグ</div><div class="tgrid">${TEAMS.filter(t => t.league === lg).map(t => `<button data-t="${t.key}" class="${t.key === cur ? "sel" : ""}" ${t.key === other ? "disabled style='opacity:.35'" : ""}>${logo(t)}${esc(t.short)}</button>`).join("")}</div>`;
-    sheet(`<h3>${i ? "後攻（ホーム）" : "先攻（ビジター）"}の球団</h3>${grp("パ")}${grp("セ")}`);
+    const btn = (k, t) => `<button data-t="${k}" class="${k === cur ? "sel" : ""}" ${k === other ? "disabled style='opacity:.35'" : ""}>${logo(t)}${esc(t.short)}</button>`;
+    const grp = lg => `<div class="lg">${lg}・リーグ</div><div class="tgrid">${TEAMS.filter(t => t.league === lg).map(t => btn(t.key, t)).join("")}</div>`;
+    const mine = [1, 2, 3].map(n => ["slot" + n, exTeam("slot" + n)]).filter(x => x[1]);
+    const made = window.Create && Create.list().length ? [["created", exTeam("created")]] : [];
+    const extra = mine.length || made.length ? `<div class="lg">ペナントの自分の球団・作った選手</div><div class="tgrid">${mine.map(([k, t]) => btn(k, Object.assign({}, t, { short: t.short + "（セーブ" + k.slice(4) + "）" }))).join("")}${made.map(([k, t]) => btn(k, t)).join("")}</div>` : "";
+    sheet(`<h3>${i ? "後攻（ホーム）" : "先攻（ビジター）"}の球団</h3>${grp("パ")}${grp("セ")}${extra}`);
     $$("#msheetIn [data-t]").forEach(b => b.onclick = () => {
-      if (i) { ex.home = b.dataset.t; ex.park = Parks.ofTeam(ex.home); } else ex.away = b.dataset.t;
+      if (i) { ex.home = b.dataset.t; const t = exTeam(ex.home); ex.park = (t && t.park) || Parks.ofTeam(ex.home) || ex.park; } else ex.away = b.dataset.t;
       ex.sp = ""; store.set("b9.exh", ex); closeSheet(); exhibition();
     });
   }

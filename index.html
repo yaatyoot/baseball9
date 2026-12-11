@@ -283,6 +283,7 @@ body.retro ::-webkit-scrollbar { width: 6px; } body.retro ::-webkit-scrollbar-th
 .mscr { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: calc(var(--safe-t) + 18px) 18px calc(var(--safe-b) + 24px); gap: 14px; color: #f4f6f8; font-family: -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif; }
 #home { background: linear-gradient(180deg, #8a6400 0%, #4a3500 50%, #1c1400 100%); }
 #exh { background: linear-gradient(180deg, #1f5fbf 0%, #123c80 50%, #071a3d 100%); }
+#create { background: linear-gradient(180deg, #8a9099 0%, #50565e 50%, #1e2226 100%); }
 #settings { background: linear-gradient(180deg, #1f8a4c 0%, #12592f 50%, #062615 100%); }
 .mscr .hdr { display: flex; align-items: center; gap: 10px; }
 .mscr .hdr h2 { margin: 0; font-size: 22px; font-weight: 800; flex: 1; }
@@ -378,6 +379,7 @@ body.retro ::-webkit-scrollbar { width: 6px; } body.retro ::-webkit-scrollbar-th
 <section id="home" class="screen mscr on"></section>
 <section id="exh" class="screen mscr"></section>
 <section id="settings" class="screen mscr"></section>
+<section id="create" class="screen mscr"></section>
 <div id="msheet"><div id="msheetIn"></div></div>
 
 <!-- 試合 -->
@@ -442,6 +444,9 @@ body.retro ::-webkit-scrollbar { width: 6px; } body.retro ::-webkit-scrollbar-th
 <div id="tsheet"><div id="tsheetIn"></div></div>
 
 <script src="data/players.js"></script>
+<script src="data/reserves.js"></script>
+<script src="js/skills.js"></script>
+<script src="js/created.js"></script>
 <script src="js/play.js"></script>
 <script src="js/parks.js"></script>
 <script src="js/engine.js"></script>
@@ -454,9 +459,9 @@ body.retro ::-webkit-scrollbar { width: 6px; } body.retro ::-webkit-scrollbar-th
 <script src="js/sfx.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/growth.js"></script>
-<script src="data/reserves.js"></script>
 <script src="js/pennant.js"></script>
 <script src="js/pennant2.js"></script>
+<script src="js/create.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

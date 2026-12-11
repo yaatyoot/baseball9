@@ -81,6 +81,7 @@
     if (!p) return { face: 0, hair: 0, beard: 0 };
     const o = faceOverrides[p.id];
     if (o) return o;
+    if (p.look) return p.look;   // 作った選手・編集した選手の見た目
     const h = hash(p.id);
     return { face: h % 4, hair: (h >>> 3) % 4, beard: ((h >>> 6) % 10) < 6 ? 0 : 1 + ((h >>> 9) % 3) };
   }

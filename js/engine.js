@@ -19,6 +19,7 @@
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   // 打球の強さと角度の係数（NPBの成績に合うよう調整）
+  const SK = (typeof window !== "undefined" && window.Skills) || (typeof globalThis !== "undefined" && globalThis.Skills) || null;
   const K = { pcZ: 0.865, pcO: 0.565, pcV: 0.0045, pcB: 0.022, sw0: 0.572, ctl0: 0.1, ctlK: 0.004, missSd: 1.0, laBase: 13, laK: 33, ev0: 123, evQ: 50, evP: 0.22, evMiss: 16, sbMin: 40, sbRate: 0.3, calmK: 0.85, visitMax: 3 };
 
   // ---- 球種 ----
@@ -346,7 +347,7 @@
 
     // 投げる球を確定（実際のコース・球速・変化）
     preparePitch(sel, gauge) {
-      const p = this.pitcher;
+      const p = this.effP();
       const tired = this.tiredness(p);
       const ptype = PITCH_TYPES[sel.type];
       const brk = sel.type === "ストレート" ? 0 : (p.pitches.find(x => x.name === sel.type) || { brk: 2 }).brk;
@@ -424,6 +425,16 @@
       return g;
     }
 
+    // 特殊能力：その場の状況で能力値を足し引きした写し（打者・投手）
+    effB() { const b = this.batter; if (!SK || !b) return b; return SK.view(b, SK.batterMods(b, this.pitcher, this)); }
+    effP() {
+      const p = this.pitcher; if (!SK || !p) return p;
+      const c = this.fielder("C");
+      const q = SK.view(p, SK.pitcherMods(p, this.batter, this, c));
+      if (SK.has(p, "魔球")) { const r = q === p ? Object.create(p) : q; r.pitches = SK.pitchesOf(p); return r; }
+      return q;
+    }
+
     // 難しさの補正：そのチームがCPUなら（難しさ−3）、自分のチームなら0
     lvAdj(sideIdx) { return this.cpuSides.includes(sideIdx) ? this.lvl - 3 : 0; }
 
@@ -432,7 +443,7 @@
     // swing: null=自動判断, {swing:false} 見送り, {swing:true, cx, cy, timing(ms, +が遅い)} 手動
     resolvePitch(pt, swing) {
       if (this.over) return null;
-      const p = this.pitcher, b = this.batter, ps = this.ps(p);
+      const p = this.effP(), b = this.effB(), ps = this.ps(p);
       ps.pc++; this.paPitch++;
       const inZ = this.inZone(pt);
       const res = { pitch: pt, inZone: inZ, call: null, batted: null, text: "" };
@@ -540,14 +551,15 @@
     }
 
     autoSwing(pt, inZ) {
-      const b = this.batter;
+      const b = this.effB();
+      const eye = SK && SK.has(b, "選球眼") ? 0.03 : 0;
       let ps;
       if (inZ) {
         ps = 0.66 + (Math.hypot(pt.x, pt.y) < 0.5 ? 0.12 : 0);
         if (this.strikes === 2) ps = 0.88;
         if (this.balls === 3 && this.strikes === 0) ps = 0.25;
       } else {
-        ps = 0.19 - this.lvAdj(this.half) * 0.025 + pt.brk * 0.02 - (b.meet - 50) * 0.003 - (Math.hypot(pt.x, pt.y) > 1.7 ? 0.18 : 0);
+        ps = 0.19 - eye - this.lvAdj(this.half) * 0.025 + pt.brk * 0.02 - (b.meet - 50) * 0.003 - (Math.hypot(pt.x, pt.y) > 1.7 ? 0.18 : 0);
         if (this.strikes === 2) ps += 0.12;
         if (this.balls === 3) ps -= 0.1;
       }
@@ -567,7 +579,7 @@
     playInput(o) {
       const fielders = {};
       // その守備位置の守備適性を守備力として渡す（本来の位置でなければ下がる）。スローイングは送球の正確さ
-      for (const k of ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"]) { const f = this.fielder(k); fielders[k] = f ? Object.assign({}, f, { field: fieldAt(f, k), thr: f.throw }) : f; }
+      for (const k of ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"]) { const f = this.fielder(k); if (!f) { fielders[k] = f; continue; } const md = SK ? SK.fielderMods(f) : {}; fielders[k] = Object.assign({}, f, { field: clamp(fieldAt(f, k) + (md.field || 0), 1, 100), thr: clamp((f.throw || 50) + (md.throw || 0), 1, 100), arm: clamp(f.arm + (md.arm || 0), 1, 100), catch: clamp(f.catch + (md.catch || 0), 1, 100) }); }
       return Object.assign({
         batter: this.batter, bases: this.bases.slice(), outs: this.outs, fielders, park: this.park, posOv: this.shiftPos(),
         running: this.strategy === "steal" || this.strategy === "hitrun",
