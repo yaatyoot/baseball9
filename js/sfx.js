@@ -3,8 +3,8 @@
 (function (root) {
   "use strict";
   let ctx = null, master = null, noiseBuf = null, pinkBuf = null;
-  let on = true;
-  try { on = localStorage.getItem("b9.sound") !== "off"; } catch (e) { }
+  let on = true, vol = 0.7;
+  try { on = localStorage.getItem("b9.sound") !== "off"; const v = localStorage.getItem("b9.vol"); if (v != null) vol = Math.max(0, Math.min(1, Number(v))); } catch (e) { }
 
   function init() {
     if (ctx) return ctx;
@@ -12,7 +12,7 @@
     if (!AC) return null;
     try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { }
     ctx = new AC();
-    master = ctx.createGain(); master.gain.value = 0.8; master.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = 0.8 * vol / 0.7; master.connect(ctx.destination);
     // 白いノイズと、少しこもったノイズ（歓声用）
     const n = ctx.sampleRate * 2;
     noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate);
@@ -116,7 +116,7 @@
         try {
           sp.cancel();
           const u = new SpeechSynthesisUtterance(text);
-          u.lang = "ja-JP"; u.rate = 1.25; u.pitch = 0.7; u.volume = 1;
+          u.lang = "ja-JP"; u.rate = 1.25; u.pitch = 0.7; u.volume = Math.min(1, vol / 0.7);
           const v = sp.getVoices().find(x => /ja/i.test(x.lang) && /male|otoya|ichiro|hattori/i.test(x.name)) || sp.getVoices().find(x => /ja/i.test(x.lang));
           if (v) u.voice = v;
           sp.speak(u); return;
@@ -133,5 +133,7 @@
   Object.defineProperty(api, "on", { get: () => on });
   Object.defineProperty(api, "state", { get: () => ctx ? ctx.state : "none" });
   api.setOn = v => { on = !!v; try { localStorage.setItem("b9.sound", on ? "on" : "off"); } catch (e) { } if (!on && root.speechSynthesis) root.speechSynthesis.cancel(); if (on) { unlock(); S.click(); } };
+  Object.defineProperty(api, "vol", { get: () => vol });
+  api.setVol = v => { vol = Math.max(0, Math.min(1, v)); try { localStorage.setItem("b9.vol", String(vol)); } catch (e) { } if (master) master.gain.value = 0.8 * vol / 0.7; };
   root.SFX = api;
 })(typeof window !== "undefined" ? window : this);

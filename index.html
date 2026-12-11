@@ -238,37 +238,76 @@ body.retro ::-webkit-scrollbar { width: 6px; } body.retro ::-webkit-scrollbar-th
 #timeBar button.go { background: #a80020; }
 .ft { display: inline-block; padding: 0 3px; margin-left: 3px; background: #fc9838; color: #000; font-size: .8em; line-height: 1.3; }
 .ft.hi { background: #d82800; color: #fff; }
+
+/* ---- メニュー画面（今風） ---- */
+.mscr { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: calc(var(--safe-t) + 18px) 18px calc(var(--safe-b) + 24px); gap: 14px; color: #f4f6f8; font-family: -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif; }
+#home { background: linear-gradient(180deg, #8a6400 0%, #4a3500 50%, #1c1400 100%); }
+#exh { background: linear-gradient(180deg, #1f5fbf 0%, #123c80 50%, #071a3d 100%); }
+#settings { background: linear-gradient(180deg, #1f8a4c 0%, #12592f 50%, #062615 100%); }
+.mscr .hdr { display: flex; align-items: center; gap: 10px; }
+.mscr .hdr h2 { margin: 0; font-size: 22px; font-weight: 800; flex: 1; }
+.mscr .back { border: 0; background: rgba(255,255,255,.14); width: 38px; height: 38px; border-radius: 50%; font-size: 18px; color: #fff; }
+.mscr .logo small { display: block; font-size: 12px; letter-spacing: 3px; color: #ffe7a3; font-weight: 700; }
+.mscr .logo b { font-size: 34px; font-weight: 900; letter-spacing: 1px; }
+.card { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.card h4 { margin: 0; font-size: 13px; color: rgba(255,255,255,.75); font-weight: 700; }
+.card .note2 { font-size: 12px; color: rgba(255,255,255,.65); line-height: 1.5; }
+.tile { text-align: left; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.08); border-radius: 16px; padding: 16px 14px; display: flex; flex-direction: column; gap: 8px; min-height: 118px; color: #fff; }
+.tile b { font-size: 16px; } .tile small { font-size: 12px; color: rgba(255,255,255,.72); line-height: 1.5; }
+.tile:disabled { opacity: .45; }
+.tile .ic { font-size: 24px; line-height: 1; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.hero { text-align: left; border: 0; color: #fff; background: linear-gradient(160deg, #1f6feb 0%, #1450b8 100%); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+.hero .t { font-size: 22px; font-weight: 900; } .hero .s { font-size: 14px; color: #e4eeff; }
+.pill { font-size: 12px; font-weight: 700; background: rgba(255,255,255,.18); padding: 4px 10px; border-radius: 999px; align-self: flex-start; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chips span { background: rgba(0,0,0,.2); padding: 6px 10px; border-radius: 10px; font-size: 13px; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 15px; }
+.row .v { color: rgba(255,255,255,.7); font-size: 14px; }
+.mseg { display: flex; background: rgba(0,0,0,.22); border-radius: 12px; padding: 3px; gap: 2px; }
+.mseg button { flex: 1; border: 0; background: transparent; color: rgba(255,255,255,.8); padding: 9px 4px; border-radius: 9px; font-size: 14px; font-weight: 600; }
+.mseg button.sel { background: #fff; color: #10233d; }
+.mseg button:disabled { opacity: .35; }
+.mbtn { border: 0; border-radius: 14px; padding: 15px; font-size: 17px; font-weight: 800; background: #ffcc33; color: #1b1b1b; }
+.mbtn.sub { background: rgba(255,255,255,.16); color: #fff; font-size: 15px; padding: 12px; font-weight: 700; }
+.vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; }
+.vs .vsT { font-weight: 900; font-size: 18px; color: rgba(255,255,255,.7); }
+.tpick { border: 1px solid rgba(255,255,255,.16); background: rgba(0,0,0,.18); border-radius: 14px; padding: 12px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; color: #fff; }
+.tpick small { font-size: 11px; color: rgba(255,255,255,.7); }
+.tpick b { font-size: 16px; }
+.tlogo { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; font-size: 15px; border: 3px solid; }
+.tpick.me { border-color: #ffcc33; box-shadow: 0 0 0 1px #ffcc33 inset; }
+.step { display: flex; align-items: center; gap: 12px; }
+.step button { width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255,255,255,.16); color: #fff; font-size: 20px; }
+.step b { min-width: 52px; text-align: center; font-size: 18px; }
+.mscr select, #msheet select { width: 100%; font-size: 15px; padding: 11px; border-radius: 12px; background: rgba(0,0,0,.25); color: #fff; border: 1px solid rgba(255,255,255,.2); }
+.mscr input[type=range] { width: 100%; accent-color: #ffcc33; }
+.toggle { width: 52px; height: 30px; border-radius: 15px; border: 0; background: rgba(255,255,255,.25); position: relative; }
+.toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left .15s; }
+.toggle.on { background: #34c759; } .toggle.on::after { left: 25px; }
+.slot { display: flex; justify-content: space-between; font-size: 14px; }
+.slot .v { color: rgba(255,255,255,.7); }
+#msheet { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: flex-end; z-index: 20; }
+#msheet.on { display: flex; }
+#msheetIn { width: 100%; max-height: 82%; overflow-y: auto; background: #1b2633; color: #fff; border-radius: 20px 20px 0 0; padding: 16px 16px calc(16px + var(--safe-b)); font-family: -apple-system, "Hiragino Sans", sans-serif; display: flex; flex-direction: column; gap: 10px; }
+#msheetIn h3 { margin: 2px 0 4px; font-size: 18px; }
+#msheetIn .lg { font-size: 12px; color: rgba(255,255,255,.6); margin-top: 6px; }
+#msheetIn .tgrid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+#msheetIn .tgrid button { border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); color: #fff; border-radius: 12px; padding: 10px 4px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+#msheetIn .tgrid button.sel { border-color: #ffcc33; }
+#msheetIn .tgrid .tlogo { width: 34px; height: 34px; font-size: 12px; border-width: 2px; }
+#msheetIn .pn { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: rgba(255,255,255,.65); }
+#msheetIn .pn input { font-size: 15px; padding: 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.25); color: #fff; }
+#msheetIn .close { border: 0; background: rgba(255,255,255,.14); color: #fff; border-radius: 12px; padding: 12px; font-size: 15px; font-weight: 700; margin-top: 6px; }
 </style>
 </head>
 <body>
 
-<!-- タイトル -->
-<section id="title" class="screen on">
-  <h1>BASEBALL <span>9</span></h1>
-  <div class="sub">試作版：福岡ソフトバンク 対 オリックス（2026年成績）</div>
-
-  <div class="lbl">あなたが操作する球団</div>
-  <div class="teams" id="teamSel"></div>
-
-  <div class="lbl">試合日（日程から選ぶ）</div>
-  <div class="gamePick"><button id="prevGame">◀</button><div id="gameInfo"></div><button id="nextGame">▶</button></div>
-
-  <div class="lbl">先発投手</div>
-  <select id="spSel"></select>
-
-  <div class="lbl">球場</div>
-  <div class="seg" id="parkSel"><button data-v="home" class="sel">本拠地ドーム</button><button data-v="night">屋外・ナイター</button><button data-v="day">屋外・デーゲーム</button></div>
-
-  <div class="lbl">試合の進め方（試合中いつでも切り替えられます）</div>
-  <div class="seg" id="modeSel"><button data-v="manual" class="sel">手動で操作</button><button data-v="auto">自動（一球速報）</button></div>
-
-  <button class="big" id="startBtn">プレイボール</button>
-  <div class="note">
-    打撃：球が来たら画面のどこでもタップでスイング。上スワイプでアッパー、下スワイプでダウン、左右のスワイプで引っ張り・流し打ち。投球前に「強振」を切り替えられます。<br>
-    投球：球種を選び、画面に指を置いて狙いを動かし、指を離すと投げます。<br>
-    守備と走塁は自動です。下の「采配」から作戦・選手交代ができます。
-  </div>
-</section>
+<!-- ホーム・1試合・設定（今風のメニュー。中身は js/app.js が作る） -->
+<section id="home" class="screen mscr on"></section>
+<section id="exh" class="screen mscr"></section>
+<section id="settings" class="screen mscr"></section>
+<div id="msheet"><div id="msheetIn"></div></div>
 
 <!-- 試合 -->
 <section id="game" class="screen">
@@ -329,6 +368,7 @@ body.retro ::-webkit-scrollbar { width: 6px; } body.retro ::-webkit-scrollbar-th
 
 <script src="data/players.js"></script>
 <script src="js/play.js"></script>
+<script src="js/parks.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/schedule.js"></script>
 <script src="vendor/babylon.js" onerror="window.__noBabylon=true"></script>
@@ -338,5 +378,6 @@ body.retro ::-webkit-scrollbar { width: 6px; } body.retro ::-webkit-scrollbar-th
 <script src="js/field2d.js"></script><script src="js/view3d.js"></script>
 <script src="js/sfx.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>

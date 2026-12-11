@@ -14,91 +14,23 @@
 
   // ファミコン風の表示（ドット文字・角ばった枠）。タイトルやメニューの画面にも使う
   const RETRO_UI = true;
-  document.body.classList.toggle("retro", RETRO_UI);
-  const store = {
+    const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
   };
 
-  // ================= 日程 =================
   // 投手の守備力（データにないので当面は全員50。値を入れれば打球処理に効く）
   TEAMS.forEach(t => t.players.forEach(p => { if (p.type === "pitcher" && p.field == null) p.field = 50; }));
-  const SCHED = Schedule.buildSchedule(TEAMS.map(t => t.key), 24);
-  // ---- 連戦の疲れ：試合ごとに記録し、日付が進むと回復する（疲労回復力が高いほど早い） ----
-  const FAT = {
-    load() { return store.get("b9.fatigue", { date: null, p: {} }); },
-    save(v) { store.set("b9.fatigue", v); },
-    days(a, b) { return a && b ? Math.round((new Date(b) - new Date(a)) / 86400000) : 0; },
-    rate(p) { return (p.type === "pitcher" ? 8 : 6) + (p.rec != null ? p.rec : 50) * 0.1; },   // 1日に戻る量
-    // date の時点の疲れ（保存はしない）
-    at(date) {
-      const v = this.load(), d = Math.max(0, this.days(v.date, date)), out = {};
-      for (const t of TEAMS) for (const p of t.players) { const f = v.p[p.id] || 0; if (f > 0) { const g = Math.max(0, f - d * this.rate(p)); if (g > 0.5) out[p.id] = Math.round(g); } }
-      return out;
-    },
-    // 試合が終わったら：投手は投げた球数、野手は出場で疲れがたまる（捕手は多め）
-    afterGame(game, date) {
-      const cur = this.at(date), side = game.side;
-      for (const sd of side) {
-        for (const id of sd.used) {
-          const p = sd.team.players.find(x => x.id === id); if (!p) continue;
-          const base = p.base || p;
-          if (base.type === "pitcher") { const ps = game.ps(p); cur[id] = Math.min(100, (cur[id] || 0) + (ps ? ps.pc : 0) * 0.8); }
-          else { const isC = sd.order.some(o => o.player.id === id && o.pos === "C"); cur[id] = Math.min(100, (cur[id] || 0) + (isC ? 20 : 14)); }
-        }
-      }
-      this.save({ date, p: cur });
-    },
-  };
   // 疲れの表示（疲れていなければ何も出さない）
   function fatigueTag(f) { f = f || 0; return f >= 45 ? ` <span class="ft hi">疲れ${Math.round(f)}</span>` : f >= 20 ? ` <span class="ft">やや疲れ${Math.round(f)}</span>` : ""; }
+  // 試合中の疲れ（試合を始めるときに渡されたもの）
+  let curFatigue = {};
 
-  const setup = { team: 0, side: 1, mode: "manual", sp: null, park: store.get("b9.park", "home"), game: clamp(store.get("b9.nextGame", 0), 0, SCHED.length - 1) };
-
-  // ================= タイトル =================
-  function initTitle() {
-    const ts = $("#teamSel");
-    ts.innerHTML = "";
-    // 試作版の対戦はソフトバンク対オリックスだけ（ほかの球団は1試合・ペナントの画面ができたら選べるようにする）
-    TEAMS.slice(0, 2).forEach((t, i) => {
-      const b = document.createElement("button");
-      b.className = "teamBtn" + (i === setup.team ? " sel" : "");
-      b.innerHTML = `<i class="chip" style="background:${t.color}"></i>${t.short}`;
-      b.onclick = () => { setup.team = i; initTitle(); };
-      ts.appendChild(b);
-    });
-    // 日程から先攻・後攻を決める
-    const g = SCHED[setup.game];
-    const myKey = TEAMS[setup.team].key;
-    setup.side = g.home === myKey ? 1 : 0;
-    const homeT = TEAMS.find(t => t.key === g.home);
-    $("#gameInfo").innerHTML = `<b>第${g.no}戦　${g.label}　${g.start}</b><br>${g.day ? "☀ デーゲーム" : "🌙 ナイター"}　${homeT.short}主催（あなたは${setup.side ? "後攻" : "先攻"}）`;
-    $("#prevGame").disabled = setup.game <= 0;
-    $("#nextGame").disabled = setup.game >= SCHED.length - 1;
-    const sp = $("#spSel");
-    const team = TEAMS[setup.team];
-    const sps = team.players.filter(p => p.type === "pitcher" && p.role === "先発").sort((a, b) => b.ovr - a.ovr);
-    const fNow = FAT.at(g.date);
-    sp.innerHTML = sps.map(p => `<option value="${p.id}">${p.name}（${rkt("総合", p.ovr)}・${p.velo}km・${rkt("制球", p.control)}・${rkt("スタミナ", p.stamina)}${(p.skills || []).length ? "・" + p.skills.join("・") : ""}${fNow[p.id] >= 20 ? "・疲れ" + fNow[p.id] : ""}）</option>`).join("");
-    // 最初に選ばれている先発：疲れの残っていない投手（変えるのは自由）
-    const rested = sps.find(p => (fNow[p.id] || 0) < 25) || sps.slice().sort((a, b) => (fNow[a.id] || 0) - (fNow[b.id] || 0))[0];
-    setup.sp = rested && rested.id;
-    if (setup.sp) sp.value = setup.sp;
-    sp.onchange = () => { setup.sp = sp.value; };
+  function show(id) {
+    $$(".screen").forEach(s => s.classList.toggle("on", s.id === id));
+    // ファミコン風は試合と結果の画面だけ（メニューは今風）
+    document.body.classList.toggle("retro", RETRO_UI && (id === "game" || id === "result"));
   }
-  $("#prevGame").onclick = () => { setup.game = Math.max(0, setup.game - 1); initTitle(); };
-  $("#nextGame").onclick = () => { setup.game = Math.min(SCHED.length - 1, setup.game + 1); initTitle(); };
-  $$("#parkSel button").forEach(b => b.onclick = () => {
-    $$("#parkSel button").forEach(x => x.classList.remove("sel")); b.classList.add("sel"); setup.park = b.dataset.v; store.set("b9.park", setup.park);
-  });
-  $$("#parkSel button").forEach(x => x.classList.toggle("sel", x.dataset.v === setup.park));
-  $$("#modeSel button").forEach(b => b.onclick = () => {
-    $$("#modeSel button").forEach(x => x.classList.remove("sel")); b.classList.add("sel"); setup.mode = b.dataset.v;
-  });
-  initTitle();
-  $("#startBtn").onclick = () => startGame();
-
-  function show(id) { $$(".screen").forEach(s => s.classList.toggle("on", s.id === id)); }
 
   // ================= 試合 =================
   let G = null, view = null, userSide = 1, mode = "manual", autoSpeed = 1, runToken = 0, gameInfo = null;
@@ -108,25 +40,25 @@
     ball2d: null, power: false, lastPitch: null, lastPitchUntil: 0, lastSpeed: "",
   };
 
-  function startGame() {
-    const my = TEAMS[setup.team], op = TEAMS[1 - setup.team];
-    userSide = setup.side;
-    gameInfo = SCHED[setup.game];
-    const myStarter = my.players.find(p => p.id === setup.sp) || E.autoStarter(my);
-    const teams = userSide === 1 ? { away: op, home: my } : { away: my, home: op };
-    const starters = [null, null]; starters[userSide] = myStarter;
-    // 球場：本拠地ドーム（日程どおりの昼夜）か、屋外の球場（ナイター／デーゲーム）
-    const outdoor = setup.park === "night" || setup.park === "day";
-    const park = (window.PlaySim && (outdoor ? PlaySim.PARKS.generic : PlaySim.PARKS[teams.home.key])) || null;
-    const isDay = outdoor ? setup.park === "day" : gameInfo.day;
-    G = new E.Game({ away: teams.away, home: teams.home, starters, park, fatigue: FAT.at(gameInfo.date), cpuSides: [1 - userSide] });
+  // 試合を始める。cfg：{ away, home, userSide, park（Parks の球場）, isDay, innings, mode, starters:[先攻,後攻], lineups, fatigue, label, onEnd(G) }
+  let cfg = null;
+  function startGame(c) {
+    cfg = c;
+    userSide = c.userSide;
+    gameInfo = { label: c.label || "" };
+    curFatigue = c.fatigue || {};
+    const park = c.park || null;
+    const isDay = !!c.isDay;
+    const S = window.Settings ? Settings.get() : {};
+    autoSpeed = S.speed || 2;
+    G = new E.Game({ away: c.away, home: c.home, starters: c.starters || [null, null], lineups: c.lineups, park, fatigue: curFatigue, cpuSides: c.cpuSides || [1 - userSide], innings: c.innings || 9, level: S.level || 3 });
     G._fatigueSaved = false;
-    G.log.unshift({ text: `${gameInfo.label} ${park ? park.name + " " : ""}${isDay ? "デーゲーム" : "ナイター"}`, kind: "info" });
-    mode = setup.mode;
+    G.log.unshift({ text: `${gameInfo.label} ${park ? park.name + " " : ""}${isDay ? "デーゲーム" : "ナイター"}${c.innings && c.innings < 9 ? `（${c.innings}回まで）` : ""}`, kind: "info" });
+    mode = c.mode || "manual";
     show("game");
     $("#game").classList.toggle("retro", RETRO_UI);
     if (view) { view.dispose(); view = null; }
-    if (!window.__noBabylon && window.View3D) view = View3D.create($("#c3d"), { night: !isDay, park, fill: isDay ? 0.95 : 0.76, homeColor: teams.home.color, awayColor: teams.away.color });
+    if (!window.__noBabylon && window.View3D) view = View3D.create($("#c3d"), { night: !isDay, park, fill: isDay ? 0.95 : 0.76, homeColor: c.home.color, awayColor: c.away.color });
     resizeOv();
     ui.paused = false; ui.timeReq = false;
     if (view && view.setManager) view.setManager(G.side[userSide].team, userSide === 1, mgrRect());
@@ -136,6 +68,7 @@
     renderFeed(true);
     loop();
   }
+  function leaveGame() { runToken++; G = null; if (view) { view.dispose(); view = null; } const c = cfg; cfg = null; if (c && c.onLeave) c.onLeave(); else if (window.App) App.home(); }
 
   let lastHalfKey = null;
   function setTeamsIn3D(force) {
@@ -434,9 +367,8 @@
       renderFeed();
     }
     if (G && G.over && token === runToken) {
-      if (!G._fatigueSaved) { G._fatigueSaved = true; FAT.afterGame(G, gameInfo.date); }
+      if (!G._fatigueSaved) { G._fatigueSaved = true; if (cfg && cfg.onEnd) cfg.onEnd(G); }
       renderScore(); renderFeed(); updateBoard();
-      setup.game = Math.min(SCHED.length - 1, SCHED.indexOf(gameInfo) + 1); store.set("b9.nextGame", setup.game);
       await sleep(1200); showResult();
     }
   }
@@ -447,18 +379,19 @@
     $("#hint").textContent = ""; inp.mode = null; ui.showAim = false;
     renderPanelAuto();
     const before = G.half;
-    const n = autoSpeed === 3 ? 400 : 1;
-    for (let i = 0; i < n && !G.over; i++) G.autoPitch();
+    G.autoPitch();
     renderScore(); renderFeed();
     if (G.half !== before) setTeamsIn3D();
-    await sleep(autoSpeed === 1 ? 700 : autoSpeed === 2 ? 120 : 0);
+    await sleep(SPEED_MS[autoSpeed] || 700);
   }
+  // 演出の速さ（自動進行）：ゆっくり・ふつう・速い・とても速い（設定で選び、試合中も変えられる）
+  const SPEED_MS = [0, 1100, 700, 250, 60];
   function renderPanelAuto() {
-    const sp = ["", "普通", "速い", "一気に"];
+    const sp = ["", "ゆっくり", "ふつう", "速い", "とても速い"];
     $("#panel").innerHTML = `<div class="ptitle"><span>自動で進行中（一球速報）</span><span>速さ</span></div>
-      <div class="prow">${[1, 2, 3].map(v => `<button class="pbtn ${autoSpeed === v ? "sel" : ""}" data-sp="${v}">${sp[v]}</button>`).join("")}
-      <button class="pbtn go" id="toManual">手動にする</button></div>`;
-    $$("#panel [data-sp]").forEach(b => b.onclick = () => { autoSpeed = Number(b.dataset.sp); renderPanelAuto(); });
+      <div class="prow">${[1, 2, 3, 4].map(v => `<button class="pbtn ${autoSpeed === v ? "sel" : ""}" data-sp="${v}">${sp[v]}</button>`).join("")}
+      <button class="pbtn go" id="toManual">手動</button></div>`;
+    $$("#panel [data-sp]").forEach(b => b.onclick = () => { autoSpeed = Number(b.dataset.sp); if (window.Settings) Settings.set({ speed: autoSpeed }); renderPanelAuto(); });
     $("#toManual").onclick = () => switchMode("manual");
   }
 
@@ -871,7 +804,7 @@
       <button class="li" id="mTactic">采配・選手交代</button>
       <button class="li" id="mLineup">両チームのオーダー</button>
       <button class="li" id="mFace">選手の顔</button>
-      <button class="li" id="mQuit">試合をやめてタイトルへ</button>`);
+      <button class="li" id="mQuit">試合をやめる</button>`);
     $$("#sheetIn [data-st]").forEach(b => b.onclick = () => { G.setStrategy(G.strategy === b.dataset.st ? null : b.dataset.st); closeSheet(); });
     $("#mMode").onclick = () => { closeSheet(); switchMode(mode === "manual" ? "auto" : "manual"); };
     $("#mFeed").onclick = () => { closeSheet(); setFeed(true); renderFeed(true); };
@@ -879,7 +812,7 @@
     $("#mTactic").onclick = () => openTactics();
     $("#mLineup").onclick = () => openLineups();
     $("#mFace").onclick = () => openFaces(userSide);
-    $("#mQuit").onclick = () => { closeSheet(); runToken++; G = null; if (view) { view.dispose(); view = null; } show("title"); initTitle(); };
+    $("#mQuit").onclick = () => { closeSheet(); leaveGame(); };
   }
   // 選手の顔：顔つき・髪型・ひげを選ぶ（ボタンを押すたびに次の種類へ）
   function openFaces(sideIdx) {
@@ -981,11 +914,12 @@
       <div style="text-align:center;color:var(--dim)">${gameInfo.label}　${a.team.short} ${a.runs} - ${h.runs} ${h.team.short}</div>
       <table><tr><th class="n"></th>${Array.from({ length: inn }, (_, i) => `<th>${i + 1}</th>`).join("")}<th>計</th><th>安</th><th>失</th></tr>${row(a)}${row(h)}</table>
       ${bat(me)}${pit(me)}${bat(G.side[1 - userSide])}${pit(G.side[1 - userSide])}
-      <button class="big" id="againBtn">次の試合へ</button>`;
-    $("#againBtn").onclick = () => { G = null; if (view) { view.dispose(); view = null; } show("title"); initTitle(); };
+      <button class="big" id="againBtn">${(cfg && cfg.doneLabel) || "ホームへ"}</button>`;
+    $("#againBtn").onclick = () => leaveGame();
     show("result");
   }
 
+  window.GameUI = { startGame, show, leave: leaveGame, fatigueTag };
   // 自動テスト用
   window.__game = () => G;
   window.__view = () => view;

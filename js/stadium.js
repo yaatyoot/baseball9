@@ -415,7 +415,7 @@
       for (let i = 0; i <= 64; i += 8) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 64); c.stroke(); c.beginPath(); c.moveTo(0, i); c.lineTo(64, i); c.stroke(); }
       netTex.hasAlpha = true; netTex.update(true); netTex.wrapU = netTex.wrapV = B.Texture.WRAP_ADDRESSMODE;
       const nm = new B.StandardMaterial("netM", scene); nm.diffuseTexture = netTex; nm.useAlphaFromDiffuseTexture = true; nm.backFaceCulling = false; nm.specularColor = new B.Color3(0, 0, 0);
-      const fullNet = pk.key === "hawks";
+      const fullNet = pk.key === "hawks" || pk.team === "hawks";
       const top = [], bot = [];
       for (const p of P) {
         if (p.fence) continue;

@@ -205,10 +205,14 @@
       this.paPitch = 0;
       this.runsThisHalf = 0;
       this.strategy = null; // 次の一球の作戦（攻撃側）
-      this.maxInning = opts.maxInning || 12;
+      this.regIn = opts.innings || 9;
+      // 難しさ（1〜5、3が標準）：CPUの打撃（当てる上手さ・選球眼）と投球（制球）が変わる。自分の操作の助けは変えない
+      this.cpuSides = opts.cpuSides || [];
+      this.lvl = opts.level || 3;
+      this.maxInning = opts.maxInning || (this.regIn >= 9 ? 12 : this.regIn);
       this.park = opts.park || null;
       for (const s of this.side) this.initPitcher(s.pitcher);
-      this.side.forEach(s => s.lineScore.push(0));
+      this.side[0].lineScore.push(0);   // 後攻の回は裏が始まるときに足す
       this.emit(`試合開始 ${this.teams[0].short} 対 ${this.teams[1].short}`, "info");
       this.startHalf();
     }
@@ -358,7 +362,7 @@
         x = sel.tx + lim(R.n() * h * 0.5);
         y = sel.ty + lim(R.n() * h * 0.5);
       } else {
-        const sd = (0.2 + (100 - p.control) * 0.0075 + tired * 0.012) * calm;
+        const sd = (0.2 + (100 - p.control) * 0.0075 + tired * 0.012) * calm * (1 - this.lvAdj(1 - this.half) * 0.06);
         x = sel.tx + R.n() * sd;
         y = sel.ty + R.n() * sd;
       }
@@ -371,6 +375,9 @@
         flight: (18.44 - 1.7) / (speed / 3.6 * 0.95) * 1000,
       };
     }
+
+    // 難しさの補正：そのチームがCPUなら（難しさ−3）、自分のチームなら0
+    lvAdj(sideIdx) { return this.cpuSides.includes(sideIdx) ? this.lvl - 3 : 0; }
 
     inZone(pt) { return Math.abs(pt.x) <= ZONE_R + BALL_R * 0.5 && Math.abs(pt.y) <= ZONE_R + BALL_R * 0.5; }
 
@@ -449,7 +456,7 @@
         }
       } else {
         const velo = pt.speed;
-        let pc = (inZ ? K.pcZ : K.pcO) + (b.meet - 50) * 0.0042 - (velo - 140) * K.pcV - pt.brk * K.pcB;
+        let pc = (inZ ? K.pcZ : K.pcO) + this.lvAdj(this.half) * 0.03 + (b.meet - 50) * 0.0042 - (velo - 140) * K.pcV - pt.brk * K.pcB;
         pc -= (Math.hypot(pt.x, pt.y) > 1.6 ? 0.15 : 0);
         contact = R.rand() < clamp(pc, 0.35, 0.97);
         if (contact) {
@@ -492,7 +499,7 @@
         if (this.strikes === 2) ps = 0.88;
         if (this.balls === 3 && this.strikes === 0) ps = 0.25;
       } else {
-        ps = 0.19 + pt.brk * 0.02 - (b.meet - 50) * 0.003 - (Math.hypot(pt.x, pt.y) > 1.7 ? 0.18 : 0);
+        ps = 0.19 - this.lvAdj(this.half) * 0.025 + pt.brk * 0.02 - (b.meet - 50) * 0.003 - (Math.hypot(pt.x, pt.y) > 1.7 ? 0.18 : 0);
         if (this.strikes === 2) ps += 0.12;
         if (this.balls === 3) ps -= 0.1;
       }
@@ -732,7 +739,7 @@
       if (B.dp && B.type === "ground") this.emit("併殺打", "result");
       if (B.infieldFly) this.emit("インフィールドフライ（打者アウト）", "result");
       // 得点（サヨナラは勝ち越した時点で終わり）
-      const walkoffInning = this.half === 1 && this.inning >= 9;
+      const walkoffInning = this.half === 1 && this.inning >= this.regIn;
       let winner = null;
       const scored = [];
       for (const k of B.scored) {
@@ -801,7 +808,7 @@
     }
 
     checkWalkoff() {
-      if (this.half === 1 && this.inning >= 9 && this.side[1].runs > this.side[0].runs) {
+      if (this.half === 1 && this.inning >= this.regIn && this.side[1].runs > this.side[0].runs) {
         this.endGame("サヨナラ");
         return true;
       }
@@ -818,8 +825,8 @@
     endHalf() {
       this.emit(`チェンジ`, "info");
       const [a, h] = [this.side[0].runs, this.side[1].runs];
-      if (this.half === 0 && this.inning >= 9 && h > a) { this.side[1].lineScore.push("X"); this.endGame(); return; }
-      if (this.half === 1 && this.inning >= 9 && a !== h) { this.endGame(); return; }
+      if (this.half === 0 && this.inning >= this.regIn && h > a) { this.side[1].lineScore.push("X"); this.endGame(); return; }
+      if (this.half === 1 && this.inning >= this.regIn && a !== h) { this.endGame(); return; }
       if (this.half === 1 && this.inning >= this.maxInning) { this.endGame("引き分け"); return; }
       this.off.bat = (this.off.bat + 1) % 9;
       if (this.half === 0) { this.half = 1; this.side[1].lineScore.push(0); }

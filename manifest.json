@@ -3,7 +3,7 @@
   "short_name": "BASEBALL 9",
   "start_url": "./index.html",
   "display": "standalone",
-  "orientation": "landscape",
+  "orientation": "portrait",
   "background_color": "#0d1b2a",
   "theme_color": "#0d1b2a",
   "icons": [
