@@ -287,6 +287,37 @@ body.retro ::-webkit-scrollbar { width: 6px; } body.retro ::-webkit-scrollbar-th
 .toggle.on { background: #34c759; } .toggle.on::after { left: 25px; }
 .slot { display: flex; justify-content: space-between; font-size: 14px; }
 .slot .v { color: rgba(255,255,255,.7); }
+#pen { background: linear-gradient(180deg, #c62828 0%, #7f1414 50%, #2e0606 100%); }
+.ptabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: rgba(20,4,4,.92); border-top: 1px solid rgba(255,255,255,.12); padding: 6px 6px calc(6px + var(--safe-b)); z-index: 5; }
+.ptabs button { flex: 1; border: 0; background: transparent; color: rgba(255,255,255,.6); font-size: 12px; font-weight: 700; padding: 10px 2px; border-radius: 10px; }
+.ptabs button.sel { color: #fff; background: rgba(255,255,255,.14); }
+.mtab { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mtab th { color: rgba(255,255,255,.6); font-weight: 600; font-size: 12px; padding: 4px 2px; }
+.mtab td { padding: 6px 2px; text-align: center; border-top: 1px solid rgba(255,255,255,.1); font-variant-numeric: tabular-nums; }
+.mtab tr.me td { color: #ffd54f; font-weight: 800; }
+.linkb, .linkp { border: 0; background: none; color: #ffd54f; font-size: 13px; font-weight: 700; padding: 0; text-align: left; }
+.linkp { color: #fff; font-weight: 600; font-size: 14px; }
+.lrow { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: rgba(0,0,0,.18); color: #fff; border-radius: 10px; padding: 9px 10px; font-size: 14px; text-align: left; }
+.lrow .n { width: 18px; color: rgba(255,255,255,.6); font-weight: 800; }
+.lrow .ps { width: 34px; font-size: 12px; color: #ffd54f; font-weight: 700; }
+.lrow .nm { flex: 1; min-width: 0; }
+.lrow .v { font-size: 12px; color: rgba(255,255,255,.7); }
+.lrow .mv { border: 0; background: rgba(255,255,255,.16); color: #fff; border-radius: 8px; padding: 6px 8px; font-size: 12px; font-weight: 700; }
+.srow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.1); font-size: 14px; }
+.srow small { display: block; font-size: 11px; color: rgba(255,255,255,.6); }
+.srow.cur { background: rgba(255,213,79,.12); margin: 0 -8px; padding: 8px; border-radius: 8px; }
+.srow.ev { color: #ffd54f; font-weight: 700; justify-content: center; }
+.win { color: #7ee0a1; } .lose { color: #ff8a80; }
+.abg { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 6px 10px; font-size: 14px; align-items: center; }
+.abg span { color: rgba(255,255,255,.65); font-size: 13px; }
+.rkm { display: inline-block; width: 20px; text-align: center; border-radius: 4px; margin-right: 4px; font-size: 12px; font-weight: 800; color: #111; background: #bbb; }
+.rkm.rkS { background: #ff5252; color: #fff; } .rkm.rkA { background: #ff9100; } .rkm.rkB { background: #ffd600; } .rkm.rkC { background: #c6ff00; } .rkm.rkD { background: #69f0ae; } .rkm.rkE { background: #40c4ff; } .rkm.rkF { background: #90a4ae; } .rkm.rkG { background: #616161; color: #fff; }
+.lg2 { font-size: 12px; color: rgba(255,255,255,.6); }
+.tgrid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.tgrid3 button { border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.18); color: #fff; border-radius: 12px; padding: 10px 4px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+.tgrid3 button.sel { border-color: #ffcc33; box-shadow: 0 0 0 1px #ffcc33 inset; }
+.tgrid3 .tlogo { width: 34px; height: 34px; font-size: 12px; border-width: 2px; }
+.hero:disabled { opacity: .85; }
 #msheet { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: flex-end; z-index: 20; }
 #msheet.on { display: flex; }
 #msheetIn { width: 100%; max-height: 82%; overflow-y: auto; background: #1b2633; color: #fff; border-radius: 20px 20px 0 0; padding: 16px 16px calc(16px + var(--safe-b)); font-family: -apple-system, "Hiragino Sans", sans-serif; display: flex; flex-direction: column; gap: 10px; }
@@ -378,6 +409,7 @@ body.retro ::-webkit-scrollbar { width: 6px; } body.retro ::-webkit-scrollbar-th
 <script src="js/field2d.js"></script><script src="js/view3d.js"></script>
 <script src="js/sfx.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/pennant.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

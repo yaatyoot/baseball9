@@ -51,7 +51,7 @@
     const isDay = !!c.isDay;
     const S = window.Settings ? Settings.get() : {};
     autoSpeed = S.speed || 2;
-    G = new E.Game({ away: c.away, home: c.home, starters: c.starters || [null, null], lineups: c.lineups, park, fatigue: curFatigue, cpuSides: c.cpuSides || [1 - userSide], innings: c.innings || 9, level: S.level || 3 });
+    G = new E.Game({ away: c.away, home: c.home, starters: c.starters || [null, null], lineups: c.lineups, park, fatigue: curFatigue, cpuSides: c.cpuSides || [1 - userSide], innings: c.innings || 9, level: c.level || S.level || 3 });
     G._fatigueSaved = false;
     G.log.unshift({ text: `${gameInfo.label} ${park ? park.name + " " : ""}${isDay ? "デーゲーム" : "ナイター"}${c.innings && c.innings < 9 ? `（${c.innings}回まで）` : ""}`, kind: "info" });
     mode = c.mode || "manual";
