@@ -19,7 +19,7 @@
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   // 打球の強さと角度の係数（NPBの成績に合うよう調整）
-  const K = { pcZ: 0.865, pcO: 0.565, pcV: 0.0045, pcB: 0.022, sw0: 0.585, ctl0: 0.1, ctlK: 0.004, missSd: 1.0, laBase: 13, laK: 33, ev0: 124, evQ: 50, evP: 0.22, evMiss: 16, sbMin: 40, sbRate: 0.3, calmK: 0.85, visitMax: 3 };
+  const K = { pcZ: 0.865, pcO: 0.565, pcV: 0.0045, pcB: 0.022, sw0: 0.572, ctl0: 0.1, ctlK: 0.004, missSd: 1.0, laBase: 13, laK: 33, ev0: 123, evQ: 50, evP: 0.22, evMiss: 16, sbMin: 40, sbRate: 0.3, calmK: 0.85, visitMax: 3 };
 
   // ---- 球種 ----
   // dx,dy: 変化の向き（右投手・捕手視点。左投手は dx を反転）。spd: ストレートとの球速差

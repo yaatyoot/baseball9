@@ -176,7 +176,7 @@
   // CPU同士（や、結果だけ見る試合）を一気に計算する
   function simGame(g, day) {
     const home = gameTeam(g.h), away = gameTeam(g.a);
-    const park = Parks.forGame(Parks.ofTeam(g.h) || "p_hawks", { roofOpen: Parks.roofOpen(Parks.ofTeam(g.h), day.day) });
+    const park = Parks.forGame(Parks.ofTeam(g.h) || "p_hawks", { roofOpen: Parks.roofOpen(Parks.ofTeam(g.h), day.day), isDay: day.day, month: parseD(day.date).getMonth() + 1 });
     const mine = g.h === S.my ? 1 : g.a === S.my ? 0 : -1;
     const lineups = [null, null], starters = [null, null];
     if (mine >= 0) { const lu = myLineup(mine ? home : away), sp = mySp(mine ? home : away); lineups[mine] = lu; starters[mine] = sp; }
@@ -323,7 +323,7 @@
     const lineups = [null, null], starters = [null, null];
     lineups[userSide] = myLineup(myT); starters[userSide] = mySp(myT);
     const pk = Parks.ofTeam(g.h);
-    const park = Parks.forGame(pk, { roofOpen: Parks.roofOpen(pk, d.day) });
+    const park = Parks.forGame(pk, { roofOpen: Parks.roofOpen(pk, d.day), isDay: d.day, month: parseD(d.date).getMonth() + 1 });
     const no = S.days.slice(0, S.di).filter(x => x.games.some(y => y.h === S.my || y.a === S.my)).length + 1;
     let doneG = null;
     const R = resume ? S.susp.g : null;

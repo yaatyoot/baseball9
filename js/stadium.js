@@ -34,7 +34,7 @@
   function drawGround(ctx, G, detail, pk, fenceDist, path) {
     const S = G.px / G.size, DEN = detail || 1;
     const rand = rng(7);
-    const turf = pk.dome;
+    const turf = pk.turf ? pk.turf === "art" : pk.dome;   // 人工芝（土はマウンドとベース周りだけ）か、天然芝・土の内野
     ctx.save();
     ctx.fillStyle = "#5f9f38"; ctx.fillRect(0, 0, G.px, G.px);
     ctx.setTransform(S, 0, 0, -S, -G.x0 * S, G.px + G.z0 * S);
@@ -365,8 +365,10 @@
     const wallTex = dome ? adTexture("wallT", 128, pk.ledFence) : (() => {
       // 屋外：濃い緑紺のクッションに控えめな広告
       const t = new B.DynamicTexture("wallT", { width: 2048, height: 128 }, scene, true), c = t.getContext();
-      c.fillStyle = "#1d3a3c"; c.fillRect(0, 0, 2048, 128);
-      ADS.forEach((a, i) => { if (i % 3) return; c.globalAlpha = 0.55; c.fillStyle = a[0]; c.fillRect(i * 256 + 30, 30, 196, 60); c.fillStyle = a[1]; c.font = "bold 30px Helvetica, Arial, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(a[2], i * 256 + 128, 62); c.globalAlpha = 1; });
+      c.fillStyle = pk.ivy ? "#2e5a22" : pk.wallColor || "#1d3a3c"; c.fillRect(0, 0, 2048, 128);
+      // ツタ：濃淡の緑の葉をまばらに
+      if (pk.ivy) { const r = rng(5); for (let i = 0; i < 2600; i++) { c.fillStyle = ["#3f7a2c", "#24481b", "#4f8a34", "#1c3a15"][i % 4]; c.fillRect(r() * 2048, r() * 128, 3 + r() * 4, 3 + r() * 4); } }
+      ADS.forEach((a, i) => { if (i % 3 || pk.ivy) return; c.globalAlpha = 0.55; c.fillStyle = a[0]; c.fillRect(i * 256 + 30, 30, 196, 60); c.fillStyle = a[1]; c.font = "bold 30px Helvetica, Arial, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(a[2], i * 256 + 128, 62); c.globalAlpha = 1; });
       c.fillStyle = "rgba(0,0,0,.25)"; c.fillRect(0, 0, 2048, 8);
       t.update(true); t.wrapU = B.Texture.WRAP_ADDRESSMODE; return t;
     })();
@@ -493,12 +495,13 @@
       const ckF = keep(B.MeshBuilder.CreateBox("clockF", { width: 11, height: 3.2, depth: 1 }, scene)); ckF.position.set(0, vy + VH / 2 + 2.6, vz + 1.2); ckF.material = sbFrame.material;
       const drawClock = () => {
         const c = clockTex.getContext(), d = new Date();
+        if (!c || scene.isDisposed) { clearInterval(clockTimer); return; }
         c.fillStyle = "#06090d"; c.fillRect(0, 0, 256, 64);
         c.fillStyle = "#f2f2f2"; c.font = "bold 44px Menlo, monospace"; c.textAlign = "center"; c.textBaseline = "middle";
         c.fillText(`${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`, 128, 34);
         clockTex.update(true);
       };
-      drawClock(); setInterval(drawClock, 20000);
+      const clockTimer = setInterval(drawClock, 20000); drawClock();
       const poleM = mat("flagPoleM", "#c9ccd1");
       const flagCols = ["#f5c400", "#1b3f8f", "#c62828", "#2e7d32", "#ffffff", "#ef6c00", "#6a1b9a", "#00838f", "#1a1a1a", "#ad1457", "#558b2f", "#0277bd"];
       for (let i = 0; i < 12; i++) {
@@ -598,12 +601,16 @@
       if (night && B.GlowLayer && !RETRO) { glow = new B.GlowLayer("glow", scene, { mainTextureSamples: 1, blurKernelSize: 32 }); glow.intensity = 0.6; lamps.forEach(m => glow.addIncludedOnlyMesh(m)); }
     }
 
+    // ---- 球場ごとの飾り（テーマ） ----
+    const deco = decorate(B, scene, pk, { keep, mat, V, night, dome, P, FH, faceM, topM, lowerM, upperM, wallM });
+
     // ---- LEDの動き（フェンスとファサードの広告が流れる） ----
     let tPrev = performance.now();
     scene.onBeforeRenderObservable.add(() => {
       const now = performance.now(), dt = (now - tPrev) / 1000; tPrev = now;
       if (pk.ledFence) wallTex.uOffset = (wallTex.uOffset + dt * 0.012) % 1;
       faceTex.uOffset = (faceTex.uOffset - dt * 0.006) % 1;
+      if (deco && deco.tick) deco.tick(now / 1000, dt);
     });
 
     // ---- 影 ----
@@ -622,6 +629,85 @@
       addShadowCaster(m) { if (shadows) shadows.addShadowCaster(m, true); },
       fenceDist,
     };
+  }
+
+  // 球場ごとの飾り：観覧車・海・街の夜景・電車・森・山・ガラスの壁・左翼の巨大な壁・ネオン・木造スタンド
+  function decorate(B, scene, pk, o) {
+    const { keep, mat, V, night, dome } = o;
+    const k = pk.key || "", ticks = [];
+    const box = (name, w, h, d, x, y, z, m, ry) => { const b = keep(B.MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, scene)); b.position.set(x, y, z); if (ry) b.rotation.y = ry; b.material = m; return b; };
+    const r = rng(k.length * 31 + 7);
+    // 窓の明かりのビル
+    const winTex = () => {
+      const t = new B.DynamicTexture("winT", { width: 128, height: 256 }, scene, true), c = t.getContext();
+      c.fillStyle = night ? "#10151f" : "#7f8b99"; c.fillRect(0, 0, 128, 256);
+      for (let y = 6; y < 256; y += 12) for (let x = 6; x < 128; x += 12) { c.fillStyle = night ? (r() < 0.55 ? "#ffe9a8" : "#1c2433") : (r() < 0.5 ? "#a9c4dc" : "#5d6b7a"); c.fillRect(x, y, 7, 7); }
+      t.update(true); const m = new B.StandardMaterial("winM", scene); m.diffuseTexture = t; if (night) m.emissiveTexture = t; m.specularColor = new B.Color3(0, 0, 0); return m;
+    };
+    if (!dome && (k === "p_swallows" || k === "p_baystars" || k === "p_carp")) {
+      const m = winTex();
+      for (let i = 0; i < 46; i++) {
+        const a = -1.1 + r() * 2.2, d = 250 + r() * 220, h = 30 + r() * (k === "p_carp" ? 50 : 110), w = 18 + r() * 26;
+        box("bldg", w, h, w, Math.sin(a) * d, h / 2, 45 + Math.cos(a) * d, m, -a);
+      }
+    }
+    if (!dome && (k === "p_marines" || k === "o_sea" || k === "p_baystars")) {
+      const sea = keep(B.MeshBuilder.CreateDisc("sea", { radius: 1200, tessellation: 48 }, scene));
+      sea.rotation.x = Math.PI / 2; sea.position.y = -0.6;
+      sea.material = mat("seaM", night ? "#0a1c33" : "#2a6fa8", { emissive: night ? "#06101e" : "#16466e" });
+      const shipM = mat("shipM", "#e8e8e8", night ? { emissive: "#7a7a60" } : null);
+      for (let i = 0; i < 4; i++) { const a = -1 + r() * 2, d = 420 + r() * 300; const sh = box("ship", 40, 10, 10, Math.sin(a) * d, 4, 45 + Math.cos(a) * d, shipM, r() * 3); ticks.push((t, dt) => { sh.position.x += dt * 2; if (sh.position.x > 700) sh.position.x = -700; }); }
+    }
+    if (!dome && k === "p_eagles") {   // 観覧車
+      const cx = -170, cz = 250, cy = 55, R = 42;
+      const frame = mat("ferrisM", "#f0f0f0", night ? { emissive: "#ffcc66" } : null);
+      const wheel = new B.TransformNode("wheel", scene); wheel.position.set(cx, cy, cz); wheel.lookAt(V(0, cy, 45));
+      const rim = keep(B.MeshBuilder.CreateTorus("rim", { diameter: R * 2, thickness: 1.4, tessellation: 48 }, scene)); rim.rotation.x = Math.PI / 2; rim.parent = wheel; rim.material = frame;
+      const cols = ["#e53935", "#fdd835", "#43a047", "#1e88e5", "#8e24aa", "#fb8c00"];
+      const gons = [];
+      for (let i = 0; i < 16; i++) {
+        const a = i / 16 * Math.PI * 2;
+        const sp = keep(B.MeshBuilder.CreateCylinder("spoke", { diameter: 0.5, height: R }, scene)); sp.parent = wheel; sp.rotation.z = a; sp.position.set(-Math.sin(a) * R / 2, Math.cos(a) * R / 2, 0); sp.material = frame;
+        const g = box("gondola", 4, 4, 4, 0, 0, 0, mat("gon" + i, cols[i % 6], night ? { emissive: cols[i % 6] } : null)); g.parent = wheel; gons.push([g, a]);
+      }
+      box("ferrisLeg", 2, cy, 2, cx - 10, cy / 2, cz, frame); box("ferrisLeg", 2, cy, 2, cx + 10, cy / 2, cz, frame);
+      ticks.push(t => gons.forEach(([g, a]) => { const b = a + t * 0.05; g.position.set(Math.cos(b) * R, Math.sin(b) * R, 0); }));
+    }
+    if (!dome && k === "p_carp") {   // 外野の向こうを走る電車
+      const trM = mat("trainM", "#d32f2f", night ? { emissive: "#7a2020" } : null);
+      const cars = []; for (let i = 0; i < 5; i++) cars.push(box("train", 20, 5, 4, 0, 6, 205, trM));
+      box("rail", 900, 1, 3, 0, 3.2, 205, mat("railM", "#555"));
+      ticks.push(t => { const x0 = ((t * 22) % 900) - 450; cars.forEach((c, i) => { c.position.x = x0 - i * 21; }); });
+    }
+    if (!dome && (k === "p_eagles" || k === "o_high" || k === "o_retro")) {   // 森
+      const treeM = mat("treeM", night ? "#10301a" : "#2e6b34");
+      for (let i = 0; i < 70; i++) { const a = -1.2 + r() * 2.4, d = 200 + r() * 160, h = 14 + r() * 16; const tr = keep(B.MeshBuilder.CreateCylinder("tree", { diameterTop: 0, diameterBottom: h * 0.6, height: h, tessellation: 6 }, scene)); tr.position.set(Math.sin(a) * d, h / 2, 45 + Math.cos(a) * d); tr.material = treeM; }
+    }
+    if (!dome && k === "o_high") {   // 山並み（雪をかぶった山）
+      const mM = mat("mtM", night ? "#1a2233" : "#6d7f95"), sM = mat("snowM", night ? "#9aa4b5" : "#f4f6f8");
+      for (let i = 0; i < 9; i++) { const a = -1.3 + i * 0.33 + r() * 0.1, d = 700 + r() * 150, h = 160 + r() * 140;
+        const m1 = keep(B.MeshBuilder.CreateCylinder("mt", { diameterTop: 0, diameterBottom: h * 2.2, height: h, tessellation: 7 }, scene)); m1.position.set(Math.sin(a) * d, h / 2 - 10, 45 + Math.cos(a) * d); m1.material = mM;
+        const s1 = keep(B.MeshBuilder.CreateCylinder("snow", { diameterTop: 0, diameterBottom: h * 0.66, height: h * 0.3, tessellation: 7 }, scene)); s1.position.set(m1.position.x, h - 10 - h * 0.15 + 0.5, m1.position.z); s1.material = sM; }
+    }
+    if (k === "p_fighters" && !dome) {   // 外野の大きなガラスの壁（デーゲームはまぶしい）
+      const g = keep(B.MeshBuilder.CreatePlane("glass", { width: 260, height: 70, sideOrientation: B.Mesh.DOUBLESIDE }, scene));
+      g.position.set(0, 50, 230); g.material = mat("glassM", night ? "#203040" : "#cfe8ff", { emissive: night ? "#101820" : "#8fb8dd", alpha: 0.55 });
+    }
+    if (k === "o_brick") {   // 左翼の巨大な壁（緑）とレンガ色のスタンド
+      const top = [], bot = [];
+      for (const p of o.P) if (p.fence && Math.atan2(p.x, p.z) < -0.33) { bot.push(V(p.x, o.FH - 0.05, p.z)); top.push(V(p.x, pk.wallL || 11, p.z)); }
+      if (top.length > 1) { const w = keep(B.MeshBuilder.CreateRibbon("monster", { pathArray: [bot, top], sideOrientation: B.Mesh.DOUBLESIDE }, scene)); w.material = mat("monsterM", "#2f5d3a", { emissive: "#0f2414" }); }
+      o.faceM.diffuseColor = new B.Color3(0.6, 0.25, 0.18); o.topM.diffuseColor = B.Color3.FromHexString("#8a3b2a");
+    }
+    if (k === "o_retro") { o.topM.diffuseColor = B.Color3.FromHexString("#7a5532"); o.faceM.diffuseColor = new B.Color3(0.45, 0.32, 0.2); }
+    if (k === "o_future") {   // ネオンの輪
+      const cols = ["#00e5ff", "#ff2bd6", "#7cff4f"];
+      cols.forEach((c, i) => { const t = keep(B.MeshBuilder.CreateTorus("neon", { diameter: 250 + i * 24, thickness: 1.2, tessellation: 64 }, scene)); t.position.set(0, 40 + i * 6, 55); t.material = mat("neonM" + i, c, { emissive: c, noLight: true }); });
+      o.faceM.diffuseColor = new B.Color3(0.2, 0.5, 0.7);
+    }
+    if (k === "p_buffaloes") o.topM.diffuseColor = B.Color3.FromHexString("#8c939c");   // 銀色のドーム
+    if (k === "p_giants") o.topM.diffuseColor = B.Color3.FromHexString("#c9ccd0");      // 白い屋根の老舗ドーム
+    return { tick: (t, dt) => ticks.forEach(f => f(t, dt)) };
   }
 
   root.Stadium = { build, MOUND, B45, BASE };

@@ -53,7 +53,7 @@
     autoSpeed = S.speed || 2;
     G = c.resume ? E.Game.fromJSON(c.resume) : new E.Game({ away: c.away, home: c.home, starters: c.starters || [null, null], lineups: c.lineups, park, fatigue: curFatigue, cpuSides: c.cpuSides || [1 - userSide], innings: c.innings || 9, level: c.level || S.level || 3 });
     G._fatigueSaved = false;
-    if (!c.resume) G.log.unshift({ text: `${gameInfo.label} ${park ? park.name + " " : ""}${isDay ? "デーゲーム" : "ナイター"}${c.innings && c.innings < 9 ? `（${c.innings}回まで）` : ""}`, kind: "info" });
+    if (!c.resume) G.log.unshift({ text: `${gameInfo.label} ${park ? park.name + " " : ""}${isDay ? "デーゲーム" : "ナイター"}${park && park.roof === "retract" ? (park.dome ? "（屋根を閉めて）" : "（屋根を開けて）") : ""}${c.innings && c.innings < 9 ? `（${c.innings}回まで）` : ""}${park && park.windText ? "　" + park.windText : ""}`, kind: "info" });
     mode = c.mode || "manual";
     show("game");
     $("#game").classList.toggle("retro", RETRO_UI);
@@ -66,6 +66,7 @@
     setTeamsIn3D(true);
     renderScore();
     renderFeed(true);
+    if (park && !c.resume) setTimeout(() => flash(park.name, [park.roof === "retract" ? (park.dome ? "屋根を閉めて" : "屋根を開けて") : "", park.windText || ""].filter(Boolean).join("　"), 2200), 300);
     loop();
   }
   function leaveGame(suspended) { runToken++; $("#tsheet").classList.remove("on"); $("#ticker").classList.remove("on"); hideBatUI(); G = null; if (view) { view.dispose(); view = null; } const c = cfg; cfg = null; if (c && c.onLeave) c.onLeave(); else if (window.App) App.home(); }

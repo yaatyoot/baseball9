@@ -17,7 +17,15 @@
     return a => { const u = Math.min(1, Math.abs(a) / (Math.PI / 4)); return Cn * 2 * (u - 0.5) * (u - 1) - G * 4 * u * (u - 1) + L * 2 * u * (u - 0.5); };
   }
   let PARK = PARKS.generic, fenceDist = makeFence(PARK), FENCE_H = PARK.fenceH;
-  function setPark(pk) { pk = pk || PARKS.generic; if (pk === PARK) return; PARK = pk; fenceDist = makeFence(pk); FENCE_H = pk.fenceH; }
+  // 球場ごとの違い：風（m/s、x=一塁側 z=中堅方向）、飛びやすさ（空気の薄さ）、芝の種類（人工芝は速く、天然芝は遅く、土は不規則に跳ねる）、左翼の高い壁
+  let WIND = { x: 0, z: 0 }, DRAGF = 1, TURF = "art", WALL_L = 0, FRND = Math.random;
+  function setPark(pk) {
+    pk = pk || PARKS.generic;
+    WIND = pk.windV || { x: 0, z: 0 }; DRAGF = 1 - ((pk.carry || 1) - 1) * 1.4; TURF = pk.turf || (pk.dome ? "art" : "grass"); WALL_L = pk.wallL || 0;
+    if (pk === PARK) return; PARK = pk; fenceDist = makeFence(pk); FENCE_H = pk.fenceH;
+  }
+  // その方向のフェンスの高さ（左翼の巨大な壁は左翼線から左中間まで）
+  const fenceHAt = a => WALL_L && a < -0.35 ? WALL_L : FENCE_H;
   // 守備位置（定位置）
   const POS = { P: [0, 18.6], C: [0, -1.0], "1B": [20.5, 24.5], "2B": [10, 35.5], SS: [-10.5, 35.5], "3B": [-19, 23.5], LF: [-33, 80], CF: [0, 94], RF: [33, 80] };
   const KEYS = Object.keys(POS);
@@ -61,7 +69,8 @@
         const sp = Math.hypot(v.x, v.z);
         if (sp < 0.25) break;
         const r = Math.hypot(p.x, p.z);
-        const dec = r < 28 && Math.abs(p.x) + Math.abs(p.z - B45) > 26 ? 4.2 : 3.4; // 内野の土は止まりやすい
+        const dirtR = r < 28 && (TURF === "dirt" || Math.abs(p.x) + Math.abs(p.z - B45) > 26);
+        const dec = dirtR ? 4.2 : TURF === "art" ? 3.0 : 3.9; // 内野の土は止まりやすい。人工芝は転がり、天然芝は止まりやすい
         const ns = Math.max(0, sp - dec * DT); v.x *= ns / sp; v.z *= ns / sp;
       } else {
         // 空気抵抗＋回転による揚力（バックスピンで浮き上がり、頂点のあと急に落ちる）＋ライン際へ切れる横回転
@@ -72,18 +81,20 @@
         const ux = -v.x * v.y / (sp * vh), uy = vh / sp, uz = -v.z * v.y / (sp * vh);
         // 横回転：水平面で速度に直交、ファウルラインの方へ
         const sl = bounced ? 0 : C.lift * C.side * side * sp * sp, sx = v.z / vh, sz = -v.x / vh;
-        v.x += (-C.drag * sp * v.x + L * ux + sl * sx) * DT;
-        v.y += (-9.8 - C.drag * sp * v.y + L * uy) * DT;
-        v.z += (-C.drag * sp * v.z + L * uz + sl * sz) * DT;
+        // 空気抵抗は風に対する速さで（追い風で伸び、向かい風で失速、横風で流される）
+        const rx = v.x - WIND.x, rz = v.z - WIND.z, sr = Math.hypot(rx, v.y, rz), dg = C.drag * DRAGF;
+        v.x += (-dg * sr * rx + L * ux + sl * sx) * DT;
+        v.y += (-9.8 - dg * sr * v.y + L * uy) * DT;
+        v.z += (-dg * sr * rz + L * uz + sl * sz) * DT;
       }
       p.x += v.x * DT; p.y += v.y * DT; p.z += v.z * DT; t += DT;
       const r = Math.hypot(p.x, p.z), a = angOf(p.x, p.z);
       if (hr) { // スタンドに入った後：客席に落ちるまで
-        if (p.y < FENCE_H + (r - fenceDist(a)) * 0.5 || t > 9) break;
+        if (p.y < fenceHAt(a) + (r - fenceDist(a)) * 0.5 || t > 9) break;
         continue;
       }
       if (Math.abs(a) <= Math.PI / 4 + 0.004 && r >= fenceDist(a) - 0.2) {
-        if (p.y > FENCE_H) { if (land < 0) hr = true; else grd = true; if (grd) { pts.push([t, p.x, p.y, p.z]); break; } continue; }
+        if (p.y > fenceHAt(a)) { if (land < 0) hr = true; else grd = true; if (grd) { pts.push([t, p.x, p.y, p.z]); break; } continue; }
         if (!wall) { // フェンスに当たって跳ね返る
           const nx = p.x / r, nz = p.z / r, vr = v.x * nx + v.z * nz;
           if (vr > 0) { v.x -= 1.35 * vr * nx; v.z -= 1.35 * vr * nz; }
@@ -100,9 +111,12 @@
         if (!rolling) {
           // バウンド：土は高く跳ね、芝は勢いを吸う。何度か小さく弾んでから転がる
           const r0 = Math.hypot(p.x, p.z), nearHome = r0 < 6;
-          const dirt = nearHome || (r0 < 28 && Math.abs(p.x) + Math.abs(p.z - B45) > 26) || (r0 >= 28 && r0 < 45 && Math.abs(p.x) < 30 && p.z > 20);
+          const dirt = nearHome || (r0 < 28 && (TURF === "dirt" || Math.abs(p.x) + Math.abs(p.z - B45) > 26)) || (r0 >= 28 && r0 < 45 && Math.abs(p.x) < 30 && p.z > 20);
+          // 土の内野の球場は、ときどきイレギュラーバウンド
+          if (TURF === "dirt" && dirt && !nearHome && FRND() < 0.14) { const da = (FRND() - 0.5) * 0.7, c = Math.cos(da), s2 = Math.sin(da); const vx = v.x * c - v.z * s2; v.z = v.x * s2 + v.z * c; v.x = vx; }
           const steep = Math.abs(v.y) / (Math.hypot(v.x, v.y, v.z) || 1);   // 落ちてくる角度が急なほど前への勢いを失う
-          const e = nearHome ? 0.55 : dirt ? 0.46 : 0.36, fr = (bounced ? (dirt ? 0.93 : 0.86) : nearHome ? 0.62 : dirt ? 0.8 : 0.8) - (nearHome ? 0 : dirt ? 0.15 : 0.35) * steep;
+          const tk = TURF === "art" ? 0.04 : TURF === "grass" ? -0.04 : 0;   // 人工芝は勢いが落ちにくい
+          const e = nearHome ? 0.55 : dirt ? 0.46 : 0.36 + tk, fr = (bounced ? (dirt ? 0.93 : 0.86 + tk) : nearHome ? 0.62 : dirt ? 0.8 : 0.8 + tk) - (nearHome ? 0 : dirt ? 0.15 : 0.35) * steep;
           const vy = -v.y * e; v.x *= fr; v.z *= fr; v.y = vy; bounced = true;
           if (vy < 0.7) { rolling = true; v.y = 0; }
         }
@@ -116,6 +130,7 @@
   function simulate(inp) {
     setPark(inp.park);
     const rnd = mulberry(Math.imul((inp.seed >>> 0) || 1, 2654435761) ^ 0x5bd1e995);
+    FRND = rnd;
     const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
     const ov = inp.overrides || {};
     const outs0 = inp.outs;
@@ -375,6 +390,8 @@
           // 投手へのライナー：投げ終わりで飛んでくる強い打球は、守備力しだいで捕れる（捕れなければ強襲ヒット）
           const pLinerShot = attempt.k === "P" && kindName === "ライナー";
           if (pLinerShot) p = Math.min(p, C.pLiner + f.field * C.pLinerK);
+          // 日差し・ガラス壁のまぶしさ：外野のフライを見失うことがある
+          if (PARK.glare && kindName !== "ライナー" && OFS.includes(attempt.k)) p *= 1 - PARK.glare;
           // フェンス際の好捕
           const inF = Math.hypot(x, z) > fenceDist(angOf(x, z)) - 1;
           if (inF) p *= 0.6;

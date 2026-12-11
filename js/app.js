@@ -94,7 +94,7 @@
       click();
       const starters = [null, null];
       if (ex.sp) starters[ex.side] = my.players.find(p => p.id === ex.sp);
-      const park = Parks.forGame(ex.park, { roofOpen: Parks.roofOpen(ex.park, ex.day) });
+      const park = Parks.forGame(ex.park, { roofOpen: Parks.roofOpen(ex.park, ex.day), isDay: ex.day });
       const label = `${A.short}対${H.short}`;
       const meta = { side: ex.side, isDay: ex.day, inn: ex.inn, label };
       GameUI.startGame({ away: A, home: H, userSide: ex.side, park, isDay: ex.day, innings: ex.inn, starters, label: "1試合", onLeave: exhibition, doneLabel: "もどる",
