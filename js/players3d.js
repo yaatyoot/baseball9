@@ -8,11 +8,51 @@
   const UNIFORMS = {
     hawks: {
       home: { body: "#f3f3f0", pants: "#f3f3f0", lines: "#f5c400", text: "#111111", textEdge: "#f5c400", cap: "#151515", capBill: "#151515", under: "#151515", sock: "#151515", belt: "#151515", chest: "HAWKS", chestNo: false },
-      away: { body: "#18191c", pants: "#18191c", lines: "#f5c400", text: "#ffffff", textEdge: "#f5c400", cap: "#151515", capBill: "#151515", under: "#151515", sock: "#151515", belt: "#151515", chest: "HAWKS", chestNo: true },
+      away: { body: "#18191c", pants: "#8a8d93", lines: "#f5c400", text: "#ffffff", textEdge: "#f5c400", cap: "#151515", capBill: "#151515", under: "#151515", sock: "#151515", belt: "#151515", chest: "HAWKS", chestNo: true },
     },
     buffaloes: {
       home: { body: "#f3f3f0", pants: "#f3f3f0", lines: "#0d1c3d", lines2: "#c9a227", text: "#0d1c3d", textEdge: "#c9a227", cap: "#0d1c3d", capBill: "#0d1c3d", under: "#0d1c3d", sock: "#0d1c3d", belt: "#0d1c3d", chest: "BUFFALOES", chestNo: false },
       away: { body: "#0f1d3e", pants: "#7d8ea3", lines: "#0d1c3d", lines2: "#c9a227", text: "#ffffff", textEdge: "#c9a227", cap: "#0d1c3d", capBill: "#0d1c3d", under: "#0d1c3d", sock: "#0d1c3d", belt: "#0d1c3d", chest: "ORIX", chestNo: false },
+    },
+    fighters: {
+      home: { body: "#f3f3f0", pants: "#f3f3f0", lines: "#003b7f", text: "#003b7f", textEdge: "#7fb2e5", cap: "#003b7f", capBill: "#003b7f", under: "#003b7f", sock: "#003b7f", belt: "#003b7f", chest: "FIGHTERS", chestNo: false },
+      away: { body: "#141414", pants: "#141414", lines: "#7fb2e5", text: "#ffffff", textEdge: "#7fb2e5", cap: "#141414", capBill: "#141414", under: "#141414", sock: "#141414", belt: "#141414", chest: "HOKKAIDO", chestNo: false },
+    },
+    eagles: {
+      home: { body: "#f3f3f0", pants: "#f3f3f0", lines: "#860010", lines2: "#c9a227", text: "#860010", textEdge: "#c9a227", cap: "#860010", capBill: "#860010", under: "#860010", sock: "#860010", belt: "#860010", chest: "EAGLES", chestNo: false },
+      away: { body: "#860010", pants: "#860010", lines: "#c9a227", text: "#ffffff", textEdge: "#c9a227", cap: "#860010", capBill: "#860010", under: "#860010", sock: "#860010", belt: "#860010", chest: "RAKUTEN", chestNo: false },
+    },
+    lions: {
+      home: { body: "#f3f3f0", pants: "#f3f3f0", lines: "#0f2c5c", text: "#0f2c5c", textEdge: "#d6001c", cap: "#0f2c5c", capBill: "#0f2c5c", under: "#0f2c5c", sock: "#0f2c5c", belt: "#0f2c5c", chest: "LIONS", chestNo: false },
+      away: { body: "#1d4f91", pants: "#1d4f91", lines: "#ffffff", text: "#ffffff", textEdge: "#0f2c5c", cap: "#0f2c5c", capBill: "#0f2c5c", under: "#0f2c5c", sock: "#0f2c5c", belt: "#0f2c5c", chest: "SAITAMA", chestNo: false },
+    },
+    marines: {
+      home: { body: "#f3f3f0", pants: "#f3f3f0", lines: "#111111", text: "#111111", textEdge: "#c0c0c0", cap: "#111111", capBill: "#111111", under: "#111111", sock: "#111111", belt: "#111111", chest: "MARINES", chestNo: false },
+      away: { body: "#111111", pants: "#111111", lines: "#ffffff", lines2: "#8a8d93", text: "#ffffff", textEdge: "#8a8d93", cap: "#111111", capBill: "#111111", under: "#111111", sock: "#111111", belt: "#111111", chest: "CHIBA", chestNo: false },
+    },
+    giants: {
+      home: { body: "#f3f3f0", pants: "#f3f3f0", lines: "#111111", lines2: "#f97709", text: "#111111", textEdge: "#f97709", cap: "#111111", capBill: "#f97709", under: "#111111", sock: "#111111", belt: "#111111", chest: "GIANTS", chestNo: false },
+      away: { body: "#9da2a8", pants: "#9da2a8", lines: "#111111", lines2: "#f97709", text: "#111111", textEdge: "#f97709", cap: "#111111", capBill: "#f97709", under: "#111111", sock: "#111111", belt: "#111111", chest: "TOKYO", chestNo: false },
+    },
+    tigers: {
+      home: { body: "#f3f3f0", pants: "#f3f3f0", lines: "#111111", lines2: "#ffe100", text: "#111111", textEdge: "#ffe100", cap: "#111111", capBill: "#111111", under: "#111111", sock: "#111111", belt: "#111111", chest: "TIGERS", chestNo: false },
+      away: { body: "#9da2a8", pants: "#9da2a8", lines: "#111111", lines2: "#ffe100", text: "#111111", textEdge: "#ffe100", cap: "#111111", capBill: "#111111", under: "#111111", sock: "#111111", belt: "#111111", chest: "HANSHIN", chestNo: false },
+    },
+    baystars: {
+      home: { body: "#f3f3f0", pants: "#f3f3f0", lines: "#0055a5", text: "#0055a5", textEdge: "#ffffff", cap: "#0055a5", capBill: "#0055a5", under: "#0055a5", sock: "#0055a5", belt: "#0055a5", chest: "BAYSTARS", chestNo: false },
+      away: { body: "#0b2c5f", pants: "#0b2c5f", lines: "#5fc1ea", text: "#ffffff", textEdge: "#5fc1ea", cap: "#0b2c5f", capBill: "#0b2c5f", under: "#0b2c5f", sock: "#0b2c5f", belt: "#0b2c5f", chest: "YOKOHAMA", chestNo: false },
+    },
+    dragons: {
+      home: { body: "#f3f3f0", pants: "#f3f3f0", lines: "#002569", text: "#002569", textEdge: "#ffffff", cap: "#002569", capBill: "#002569", under: "#002569", sock: "#002569", belt: "#002569", chest: "DRAGONS", chestNo: false },
+      away: { body: "#1d58a8", pants: "#1d58a8", lines: "#ffffff", text: "#ffffff", textEdge: "#002569", cap: "#002569", capBill: "#002569", under: "#002569", sock: "#002569", belt: "#002569", chest: "CHUNICHI", chestNo: false },
+    },
+    carp: {
+      home: { body: "#f3f3f0", pants: "#f3f3f0", lines: "#e60012", text: "#e60012", textEdge: "#1a1a1a", cap: "#e60012", capBill: "#e60012", under: "#e60012", sock: "#e60012", belt: "#e60012", chest: "CARP", chestNo: false },
+      away: { body: "#d0102a", pants: "#d0102a", lines: "#1b2a4a", text: "#1b2a4a", textEdge: "#ffffff", cap: "#e60012", capBill: "#e60012", under: "#1b2a4a", sock: "#1b2a4a", belt: "#1b2a4a", chest: "HIROSHIMA", chestNo: false },
+    },
+    swallows: {
+      home: { body: "#f3f3f0", pants: "#f3f3f0", lines: "#0a2a5e", lines2: "#98c145", text: "#0a2a5e", textEdge: "#98c145", cap: "#0a2a5e", capBill: "#0a2a5e", under: "#0a2a5e", sock: "#0a2a5e", belt: "#0a2a5e", chest: "SWALLOWS", chestNo: false },
+      away: { body: "#0a2a5e", pants: "#8a8d93", lines: "#98c145", text: "#ffffff", textEdge: "#98c145", cap: "#0a2a5e", capBill: "#0a2a5e", under: "#0a2a5e", sock: "#0a2a5e", belt: "#0a2a5e", chest: "TOKYO", chestNo: false },
     },
   };
   const DEFAULT_UNI = { home: UNIFORMS.hawks.home, away: { ...UNIFORMS.hawks.away } };
