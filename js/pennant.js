@@ -22,6 +22,9 @@
   // 元のデータ（TEAMS）は書き換えず、セーブごとの変更（能力・所属）は S.pmods / S.rost に持つ
   const BASE = {}; TEAMS.forEach(t => t.players.forEach(p => { BASE[p.id] = p; }));
   const TB = {}; TEAMS.forEach(t => { TB[t.key] = t; });
+  const T = k => TB[k] || (S && S.otherTeams && S.otherTeams[k]) || (cur && cur.otherTeams && cur.otherTeams[k]);   // 実在球団かオリジナル球団
+  let cur = null;
+  const parkOf = k => (T(k) && T(k).park) || Parks.ofTeam(k);   // 球団の本拠地   // heroHTML などで、読み込んでいないセーブを見るとき
   let S = null, SLOT = 0;          // 今のペナント（セーブの中身）と、セーブ先
   let PL = {};                      // 選手id → 選手（変更を反映したもの）
   function buildPL() {
@@ -34,9 +37,9 @@
   function isFarm(k, id) { return S.rost[k].ni.includes(id); }
   // 試合に出る1軍だけの球団（試合の計算に渡す形）
   function gameTeam(k) {
-    const t = TB[k] || S.otherTeams[k];
+    const t = T(k);
     const ids = rosterIds(k).filter(id => !isFarm(k, id));
-    return { key: t.key, name: t.name, short: t.short, color: t.color, color2: t.color2, league: t.league, players: ids.map(P) };
+    return { key: t.key, name: t.name, short: t.short, color: t.color, color2: t.color2, league: t.league, uniform: t.uniform, players: ids.map(P) };
   }
   // 1軍28人（投手12人＋野手16人が目安）を総合力の高い順に決める
   function autoFarm(ids) {
@@ -114,7 +117,7 @@
     buildPL();
     TEAMS.forEach(t => { const ids = t.players.map(p => p.id); S.rost[t.key] = { ids, ni: autoFarm(ids) }; });
     SLOT = slot;
-    S.news.unshift(`${year}年シーズン開幕！ ${TB[my].name}の監督に就任しました`);
+    S.news.unshift(`${year}年シーズン開幕！ ${T(my).name}の監督に就任しました`);
     springCamp();
     save();
   }
@@ -273,7 +276,7 @@
   // CPU同士（や、結果だけ見る試合）を一気に計算する
   function simGame(g, day) {
     const home = gameTeam(g.h), away = gameTeam(g.a);
-    const park = Parks.forGame(Parks.ofTeam(g.h) || "p_hawks", { roofOpen: Parks.roofOpen(Parks.ofTeam(g.h), day.day), isDay: day.day, month: parseD(day.date).getMonth() + 1 });
+    const park = Parks.forGame(parkOf(g.h) || "p_hawks", { roofOpen: Parks.roofOpen(parkOf(g.h), day.day), isDay: day.day, month: parseD(day.date).getMonth() + 1 });
     const mine = g.h === S.my ? 1 : g.a === S.my ? 0 : -1;
     const lineups = [null, null], starters = [null, null];
     if (mine >= 0) { const lu = myLineup(mine ? home : away), sp = mySp(mine ? home : away); lineups[mine] = lu; starters[mine] = sp; }
@@ -310,10 +313,11 @@
     const mg = day.games.find(g => g.h === S.my || g.a === S.my);
     if (mg) {
       const vs = mg.h === S.my ? mg.a : mg.h, me = mg.h === S.my ? mg.res.h : mg.res.a, op = mg.h === S.my ? mg.res.a : mg.res.h;
-      S.news.unshift(`${label(day.date)} vs ${TB[vs].short} ${me}-${op}で${me > op ? "勝利" : me < op ? "敗戦" : "引き分け"}`);
+      S.news.unshift(`${label(day.date)} vs ${T(vs).short} ${me}-${op}で${me > op ? "勝利" : me < op ? "敗戦" : "引き分け"}`);
     }
     S.news = S.news.slice(0, 30);
     S.sp = null;   // 次の試合の先発はまた疲れの残っていない投手から
+    if (window.PennantX) PennantX.onDay();
     S.di++;
     // オールスター（7月17日）をはさむ
     const nd = S.days[S.di];
@@ -327,14 +331,14 @@
   function seasonEnd() {
     S.news.unshift(`${S.year}年のレギュラーシーズンが終了しました`);
     // 個人タイトル（両リーグ）
-    const T = S.titles = { "パ": {}, "セ": {} };
+    const TT = S.titles = { "パ": {}, "セ": {} };
     for (const lg of ["パ", "セ"]) {
       const inLg = id => { const k = teamOf(id); return k && S.leagues[lg].includes(k); };
       const bats = Object.entries(S.bat).filter(([id]) => inLg(id) && P(id).type === "batter").map(([id, b]) => ({ id, b, k: teamOf(id) }));
       const pits = Object.entries(S.pit).filter(([id]) => inLg(id)).map(([id, s]) => ({ id, s, k: teamOf(id) }));
       const qB = x => x.b.pa >= teamGames(x.k) * 2.5, qP = x => x.s.outs >= teamGames(x.k) * 0.8 * 3;
       const best = (arr, f, low) => { const a = arr.slice().sort((x, y) => low ? f(x) - f(y) : f(y) - f(x)); return a[0] && f(a[0]) > (low ? -1 : 0) ? a[0] : null; };
-      const set = (name, x, v) => { if (x) T[lg][name] = { id: x.id, k: x.k, v }; };
+      const set = (name, x, v) => { if (x) TT[lg][name] = { id: x.id, k: x.k, v }; };
       let x;
       x = best(bats.filter(qB), y => avg(y.b)); set("首位打者", x, x && f3(avg(x.b)));
       x = best(bats, y => y.b.hr); set("本塁打王", x, x && x.b.hr + "本");
@@ -347,11 +351,11 @@
       x = best(pits, y => y.s.sv); set("最多セーブ", x, x && x.s.sv + "S");
     }
     // 自分の球団の選手のタイトル：本人に経験点600、チームに経験点3,000＋資金5,000
-    const lg = TB[S.my].league;
+    const lg = T(S.my).league;
     for (const [name, t] of Object.entries(S.titles[lg])) if (t.k === S.my) { giveXp({ [t.id]: 600 / (boostOf(t.id) || 1) }); reward(3000, 5000, `${P(t.id).name}が${name}`); }
     // シーズン目標：順位
     const rank = standings(lg).findIndex(r => r.k === S.my) + 1;
-    if (rank === 1) { reward(5000, 20000, "リーグ優勝"); S.news.unshift(`${TB[S.my].name}、${lg}・リーグ優勝！`); }
+    if (rank === 1) { reward(5000, 20000, "リーグ優勝"); S.news.unshift(`${T(S.my).name}、${lg}・リーグ優勝！`); }
     if (rank <= 3) reward(2000, 10000, "Aクラス入り");
     // ポストシーズン：クライマックスシリーズ（両リーグ）
     S.phase = "post";
@@ -396,8 +400,8 @@
       sr.games.push({ h, a, rh: G.side[1].runs, ra: G.side[0].runs });
       checkSeries(sr);
       if (mine) { const me = G.side[0].team.key === S.my ? G.side[0] : G.side[1], op = G.side[0].team.key === S.my ? G.side[1] : G.side[0];
-        S.news.unshift(`${STAGE_NAME[sr.stage]} 第${sr.g}戦 vs ${TB[op.team.key].short} ${me.runs}-${op.runs}`); }
-      if (sr.done) S.news.unshift(`${STAGE_NAME[sr.stage]}${sr.stage === "js" ? "" : "（" + sr.lg + "）"}：${TB[sr.winner].short}の勝ち抜け（${sr.w[0]}勝${sr.w[1]}敗${sr.t ? sr.t + "分" : ""}${sr.stage === "csf" ? "・アドバンテージ含む" : ""}）`);
+        S.news.unshift(`${STAGE_NAME[sr.stage]} 第${sr.g}戦 vs ${T(op.team.key).short} ${me.runs}-${op.runs}`); }
+      if (sr.done) S.news.unshift(`${STAGE_NAME[sr.stage]}${sr.stage === "js" ? "" : "（" + sr.lg + "）"}：${T(sr.winner).short}の勝ち抜け（${sr.w[0]}勝${sr.w[1]}敗${sr.t ? sr.t + "分" : ""}${sr.stage === "csf" ? "・アドバンテージ含む" : ""}）`);
     }
     S.post.day++;
     S.sp = null;
@@ -418,7 +422,7 @@
       P2.stage = "js"; P2.day = 0; P2.series = [mkSeries("js", "", hi, lo)];
     } else if (P2.stage === "js") {
       P2.stage = "done"; P2.jsWinner = P2.series[0].winner;
-      S.news.unshift(`${S.year}年の日本一は${TB[P2.jsWinner].name}！`);
+      S.news.unshift(`${S.year}年の日本一は${T(P2.jsWinner).name}！`);
       S.phase = "off";
     }
   }
@@ -452,7 +456,7 @@
     S.news.unshift(`オールスターゲーム：${S.allstar.res}`);
     save();
   }
-  function allStarPark() { const lg = S.year % 2 ? "パ" : "セ", top = standings(lg)[0].k; return Parks.forGame(Parks.ofTeam(top), { isDay: false, month: 7 }); }
+  function allStarPark() { const lg = S.year % 2 ? "パ" : "セ", top = standings(lg)[0].k; return Parks.forGame(parkOf(top), { isDay: false, month: 7 }); }
 
   // ================= 順位・成績 =================
   function standings(lg) {
@@ -490,10 +494,10 @@
     if (slot && !load(slot)) return;
     ensureScreen(); GameUI.show("pen"); render();
   }
-  function myRank() { const lg = TB[S.my].league; return standings(lg).findIndex(r => r.k === S.my) + 1; }
+  function myRank() { const lg = T(S.my).league; return standings(lg).findIndex(r => r.k === S.my) + 1; }
   function nextGame() { const d = S.days[S.di]; if (!d) return null; const g = d.games.find(g => g.h === S.my || g.a === S.my); return g ? { d, g } : { d, g: null }; }
   function render() {
-    const t = TB[S.my], r = S.rec[S.my];
+    const t = T(S.my), r = S.rec[S.my];
     const tabs = [["top", "ホーム"], ["sched", "日程"], ["std", "順位・成績"], ["team", "チーム"], ["more", "補強"]];
     $("#pen").innerHTML = `
       <div class="hdr"><button class="back" id="pBack">‹</button><div style="flex:1"><h2>${esc(t.name)}</h2>
@@ -505,7 +509,7 @@
     $$("#pen [data-tab]").forEach(b => b.onclick = () => { click(); tab = b.dataset.tab; render(); $("#pen").scrollTop = 0; });
     ({ top: renderTop, sched: renderSched, std: renderStd, team: renderTeam, more: renderMore })[tab]();
   }
-  const logo = k => A().logo(TB[k] || S.otherTeams[k]);
+  const logo = k => A().logo(T(k));
   function renderTop() {
     const ng = S.phase === "season" ? nextGame() : null, body = $("#pBody");
     let h = "";
@@ -513,27 +517,29 @@
     const playBtns = `${S.susp && S.susp.key === myKey ? `<button class="mbtn" id="pResume">中断した試合を再開</button>` : `<button class="mbtn" id="pPlay">試合をする</button>`}
         <div class="grid2"><button class="mbtn sub" id="pSim">結果だけ見る</button><button class="mbtn sub" id="pSp">先発・オーダー</button></div>`;
     if (S.allstar && S.allstar.pending && !S.allstar.done) {
-      const lg = TB[S.my].league;
+      const lg = T(S.my).league;
       h += `<div class="card"><h4>オールスターゲーム　${S.year}年7月17日（土）</h4>
         <div class="note2">両リーグの選抜チームが成績で自動に選ばれます。あなたは${lg}・リーグ選抜を操作します（成績には入りません）</div>
         <div class="vs"><div class="tpick me"><b>${lg}・リーグ</b><small>選抜</small></div><span class="vsT">VS</span><div class="tpick"><b>${lg === "パ" ? "セ" : "パ"}・リーグ</b><small>選抜</small></div></div>
         ${S.susp && S.susp.key === myKey ? `<button class="mbtn" id="pResume">中断した試合を再開</button>` : `<button class="mbtn" id="pAsPlay">試合をする</button>`}<button class="mbtn sub" id="pAsSim">結果だけ見る</button></div>`;
     } else if (S.phase === "post") {
       const P2 = S.post, my = myPostGame();
-      const srTxt = sr => `<div class="row"><span>${sr.stage === "js" ? "" : sr.lg + "・"}${esc(TB[sr.hi].short)} 対 ${esc(TB[sr.lo].short)}</span><span class="v">${sr.w[0]}勝${sr.w[1]}敗${sr.t ? sr.t + "分" : ""}${sr.done ? "　" + esc(TB[sr.winner].short) + "勝ち抜け" : ""}</span></div>`;
+      const srTxt = sr => `<div class="row"><span>${sr.stage === "js" ? "" : sr.lg + "・"}${esc(T(sr.hi).short)} 対 ${esc(T(sr.lo).short)}</span><span class="v">${sr.w[0]}勝${sr.w[1]}敗${sr.t ? sr.t + "分" : ""}${sr.done ? "　" + esc(T(sr.winner).short) + "勝ち抜け" : ""}</span></div>`;
       h += `<div class="card"><h4>${STAGE_NAME[P2.stage]}　${label(postDate())}</h4>${P2.series.map(srTxt).join("")}
         <div class="note2">${P2.stage === "cs1" ? "2位対3位の3戦2勝制。引き分けが多いと2位が勝ち抜け" : P2.stage === "csf" ? "1位に1勝のアドバンテージ。6戦で先に4勝" : "3戦2勝制（引き分けがあれば最大5試合）"}</div>`;
       if (my) {
         const { h: hk, a: ak } = postGameSetup(my), vs = hk === S.my ? ak : hk;
-        h += `<div class="vs"><div class="tpick me">${logo(S.my)}<b>${esc(TB[S.my].short)}</b><small>先発 ${esc((mySp(gameTeam(S.my)) || {}).name || "-")}</small></div><span class="vsT">VS</span><div class="tpick">${logo(vs)}<b>${esc(TB[vs].short)}</b><small>${hk === S.my ? "ホーム" : "ビジター"}</small></div></div>${playBtns}`;
+        h += `<div class="vs"><div class="tpick me">${logo(S.my)}<b>${esc(T(S.my).short)}</b><small>先発 ${esc((mySp(gameTeam(S.my)) || {}).name || "-")}</small></div><span class="vsT">VS</span><div class="tpick">${logo(vs)}<b>${esc(T(vs).short)}</b><small>${hk === S.my ? "ホーム" : "ビジター"}</small></div></div>${playBtns}`;
       } else h += `<button class="mbtn" id="pSim">次の試合へ（結果だけ見る）</button>`;
       h += `</div>`;
+    } else if (window.PennantX && PennantX.topCard && (h = PennantX.topCard())) {
+      // オフシーズン・ドラフト・オープン戦は PennantX が描く
     } else if (S.phase === "off" || !ng) {
       const P2 = S.post || {};
-      h += `<div class="card"><h4>${S.year}年シーズン終了</h4><div style="font-size:18px;font-weight:800">${P2.jsWinner ? "日本一：" + esc(TB[P2.jsWinner].name) : "シーズンが終わりました"}</div>
-        ${P2.champ ? `<div class="note2">日本シリーズ出場：${esc(TB[P2.champ["パ"]].short)}（パ）・${esc(TB[P2.champ["セ"]].short)}（セ）</div>` : ""}
-        <div class="note2">次の年へ進む（加齢・引退・ドラフト）機能は、次の段階で作ります</div></div>`;
-      if (S.titles) h += titlesCard(TB[S.my].league);
+      h += `<div class="card"><h4>${S.year}年シーズン終了</h4><div style="font-size:18px;font-weight:800">${P2.jsWinner ? "日本一：" + esc(T(P2.jsWinner).name) : "シーズンが終わりました"}</div>
+        ${P2.champ ? `<div class="note2">日本シリーズ出場：${esc(T(P2.champ["パ"]).short)}（パ）・${esc(T(P2.champ["セ"]).short)}（セ）</div>` : ""}
+        <button class="mbtn" id="pOff">オフシーズンへ（引退・自由契約・新人ドラフト）</button></div>`;
+      if (S.titles) h += titlesCard(T(S.my).league);
     } else if (!ng.g) {
       h += `<div class="card"><h4>次の日程</h4><div>${label(ng.d.date)}　試合なし</div><button class="mbtn" id="pSkip">次の日へ</button></div>`;
     } else {
@@ -544,20 +550,22 @@
       const tot = S.days.filter(x => x.games.some(y => y.h === S.my || y.a === S.my)).length;
       h += `<div class="card"><h4>次の試合　第${no}戦 / ${tot}</h4>
         <div class="row"><span>${label(d.date)}　${d.day ? "デーゲーム" : "ナイター"}${d.kind === "inter" ? "　交流戦" : ""}</span><span class="v">${home ? "ホーム" : "ビジター"}</span></div>
-        <div class="note2">${esc(Parks.name(Parks.ofTeam(g.h)))}</div>
-        <div class="vs"><div class="tpick me">${logo(S.my)}<b>${esc(TB[S.my].short)}</b><small>先発 ${esc(sp ? sp.name : "-")}</small></div><span class="vsT">VS</span>
-          <div class="tpick">${logo(vs)}<b>${esc(TB[vs].short)}</b><small>先発 ${esc(osp ? osp.name : "-")}</small></div></div>
+        <div class="note2">${esc(Parks.name(parkOf(g.h)))}</div>
+        <div class="vs"><div class="tpick me">${logo(S.my)}<b>${esc(T(S.my).short)}</b><small>先発 ${esc(sp ? sp.name : "-")}</small></div><span class="vsT">VS</span>
+          <div class="tpick">${logo(vs)}<b>${esc(T(vs).short)}</b><small>先発 ${esc(osp ? osp.name : "-")}</small></div></div>
         ${playBtns}
         <div class="note2">この試合の達成目標（手動で操作した試合だけ）：${goalsFor(S.di).map(g => GOALS[g]).join("・")}</div></div>`;
     }
     { const D = daily(); h += `<div class="card"><h4>今日のミッション</h4>${D.list.map(m => `<div class="row"><span>${m.done ? "✅" : "⬜"} ${esc(m.t)}</span><span class="v">${m.prog}/${m.goal}</span></div>`).join("")}<div class="note2">1つ達成で経験点100・資金500、3つ全部で経験点300。チーム経験点 ${S.team.xp.toLocaleString()}・資金 ${S.team.funds.toLocaleString()}</div></div>`; }
-    const lg = TB[S.my].league, st = standings(lg).slice(0, 6);
+    const lg = T(S.my).league, st = standings(lg).slice(0, 6);
     h += `<div class="card"><div class="row"><h4>${lg}・リーグ順位</h4><button class="linkb" id="pStd">すべて見る</button></div>${stdTable(st)}</div>`;
     h += `<div class="card"><h4>お知らせ</h4>${S.news.slice(0, 5).map(n => `<div class="note2" style="font-size:13px">${esc(n)}</div>`).join("") || `<div class="note2">まだありません</div>`}</div>`;
     body.innerHTML = h;
     if ($("#pPlay")) $("#pPlay").onclick = () => { click(); playMine(); };
     if ($("#pResume")) $("#pResume").onclick = () => { click(); playMine(true); };
     if ($("#pSim")) $("#pSim").onclick = () => { click(); simDayUI(); };
+    if ($("#pOff")) $("#pOff").onclick = () => { click(); PennantX.startOff(); };
+    if (window.PennantX && PennantX.bindTop) PennantX.bindTop();
     if ($("#pAsPlay")) $("#pAsPlay").onclick = () => { click(); playMine(); };
     if ($("#pAsSim")) $("#pAsSim").onclick = () => { click(); if (S.susp && S.susp.key === "allstar") delete S.susp; allStarGame(null); render(); };
     if ($("#pSp")) $("#pSp").onclick = () => { click(); tab = "team"; render(); };
@@ -565,7 +573,7 @@
     $("#pStd").onclick = () => { click(); tab = "std"; stTab = "std"; subTab = lg; render(); };
   }
   function stdTable(rows) {
-    return `<table class="mtab"><tr><th>順</th><th style="text-align:left">球団</th><th>勝</th><th>敗</th><th>分</th><th>率</th><th>差</th></tr>${rows.map((r, i) => `<tr class="${r.k === S.my ? "me" : ""}"><td>${i + 1}</td><td style="text-align:left">${esc((TB[r.k] || S.otherTeams[r.k]).short)}</td><td>${r.w}</td><td>${r.l}</td><td>${r.t}</td><td>${f3(r.pct)}</td><td>${i ? (r.gb % 1 ? r.gb.toFixed(1) : r.gb) : "-"}</td></tr>`).join("")}</table>`;
+    return `<table class="mtab"><tr><th>順</th><th style="text-align:left">球団</th><th>勝</th><th>敗</th><th>分</th><th>率</th><th>差</th></tr>${rows.map((r, i) => `<tr class="${r.k === S.my ? "me" : ""}"><td>${i + 1}</td><td style="text-align:left">${esc((T(r.k)).short)}</td><td>${r.w}</td><td>${r.l}</td><td>${r.t}</td><td>${f3(r.pct)}</td><td>${i ? (r.gb % 1 ? r.gb.toFixed(1) : r.gb) : "-"}</td></tr>`).join("")}</table>`;
   }
   function busy(text) { const b = $("#pBody"); if (b) b.innerHTML = `<div class="card"><div style="text-align:center;padding:20px">${esc(text)}</div></div>`; }
   function simDayUI() {
@@ -586,7 +594,7 @@
     let home, away, userSide, park, isDay, lbl, kind;
     if (key === "allstar") {
       kind = "allstar";
-      const myLg = TB[S.my].league, homeLg = S.year % 2 ? "パ" : "セ";
+      const myLg = T(S.my).league, homeLg = S.year % 2 ? "パ" : "セ";
       home = allStarTeam(homeLg); away = allStarTeam(homeLg === "パ" ? "セ" : "パ");
       userSide = myLg === homeLg ? 1 : 0; park = allStarPark(); isDay = false; lbl = "オールスターゲーム";
     } else if (S.phase === "post") {
@@ -594,13 +602,13 @@
       const sr = myPostGame(), { h, a } = postGameSetup(sr), dd = parseD(postDate());
       home = gameTeam(h); away = gameTeam(a); userSide = h === S.my ? 1 : 0;
       isDay = Schedule.isDayGame(dd) || sr.stage === "js";
-      const pk = Parks.ofTeam(h); park = Parks.forGame(pk, { roofOpen: Parks.roofOpen(pk, isDay), isDay, month: 10 });
+      const pk = parkOf(h); park = Parks.forGame(pk, { roofOpen: Parks.roofOpen(pk, isDay), isDay, month: 10 });
       lbl = `${STAGE_NAME[sr.stage]} 第${sr.g + 1}戦`;
     } else {
       kind = "season";
       const { d, g } = nextGame();
       home = gameTeam(g.h); away = gameTeam(g.a); userSide = g.h === S.my ? 1 : 0; isDay = d.day;
-      const pk = Parks.ofTeam(g.h);
+      const pk = parkOf(g.h);
       park = Parks.forGame(pk, { roofOpen: Parks.roofOpen(pk, d.day), isDay: d.day, month: parseD(d.date).getMonth() + 1 });
       const no = S.days.slice(0, S.di).filter(x => x.games.some(y => y.h === S.my || y.a === S.my)).length + 1;
       lbl = `第${no}戦 ${label(d.date)}`;
@@ -625,8 +633,8 @@
     });
   }
   function titlesCard(lg) {
-    const T = S.titles && S.titles[lg]; if (!T) return "";
-    return `<div class="card"><h4>${lg}・リーグの個人タイトル</h4>${Object.entries(T).map(([n, t]) => `<div class="row"><span>${esc(n)}</span><span class="v ${t.k === S.my ? "win" : ""}">${esc(P(t.id).name)}（${esc(TB[t.k].short)}）${esc(t.v)}</span></div>`).join("")}</div>`;
+    const TT = S.titles && S.titles[lg]; if (!TT) return "";
+    return `<div class="card"><h4>${lg}・リーグの個人タイトル</h4>${Object.entries(TT).map(([n, t]) => `<div class="row"><span>${esc(n)}</span><span class="v ${t.k === S.my ? "win" : ""}">${esc(P(t.id).name)}（${esc(T(t.k).short)}）${esc(t.v)}</span></div>`).join("")}</div>`;
   }
   function renderSched() {
     const h = S.days.map((d, i) => {
@@ -638,7 +646,7 @@
       const home = g.h === S.my, vs = home ? g.a : g.h;
       let res = "";
       if (g.res) { const me = home ? g.res.h : g.res.a, op = home ? g.res.a : g.res.h; res = `<b class="${me > op ? "win" : me < op ? "lose" : ""}">${me > op ? "○" : me < op ? "●" : "△"} ${me}-${op}</b>`; }
-      return `<div class="srow ${i === S.di ? "cur" : ""}"><span>${label(d.date)}<small>${d.day ? "デーゲーム" : "ナイター"}${d.kind === "inter" ? "・交流戦" : ""}</small></span><span>vs ${esc(TB[vs].short)}<small>${home ? "ホーム" : "ビジター"}</small></span><span class="v">${res}</span></div>` + evt.join("");
+      return `<div class="srow ${i === S.di ? "cur" : ""}"><span>${label(d.date)}<small>${d.day ? "デーゲーム" : "ナイター"}${d.kind === "inter" ? "・交流戦" : ""}</small></span><span>vs ${esc(T(vs).short)}<small>${home ? "ホーム" : "ビジター"}</small></span><span class="v">${res}</span></div>` + evt.join("");
     }).join("");
     $("#pBody").innerHTML = `<div class="card">${h}<div class="note2">交流戦は6月、オールスターは7月、トレードは7月末まで。CPU同士の試合は結果だけ自動で決まります</div></div>`;
   }
@@ -646,9 +654,9 @@
     const seg = (id, opts, cur) => `<div class="mseg" id="${id}">${opts.map(([v, n]) => `<button data-v="${v}" class="${cur === v ? "sel" : ""}">${n}</button>`).join("")}</div>`;
     let h = seg("stT", [["std", "順位表"], ["bat", "打撃"], ["pit", "投手"]], stTab) + seg("stL", [["パ", "パ・リーグ"], ["セ", "セ・リーグ"]], subTab);
     if (stTab === "std" && S.titles) h += titlesCard(subTab);
-    if (stTab === "std") h += `<div class="card">${stdTable(standings(subTab))}<div class="note2">得点 ${standings(subTab).map(r => esc(TB[r.k].short) + r.rs).join("・")}</div></div>`;
+    if (stTab === "std") h += `<div class="card">${stdTable(standings(subTab))}<div class="note2">得点 ${standings(subTab).map(r => esc(T(r.k).short) + r.rs).join("・")}</div></div>`;
     else {
-      const L = leaders(subTab), nm = x => `${esc(P(x.id).name)}<small>（${esc(TB[x.k].short)}）</small>`;
+      const L = leaders(subTab), nm = x => `${esc(P(x.id).name)}<small>（${esc(T(x.k).short)}）</small>`;
       const blk = (title, arr, f) => `<div class="card"><h4>${title}</h4>${arr.length ? arr.map((x, i) => `<div class="row"><span>${i + 1}. ${nm(x)}</span><span class="v">${f(x)}</span></div>`).join("") : `<div class="note2">対象の選手がまだいません</div>`}</div>`;
       if (stTab === "bat") h += blk("打率（規定打席＝試合数×2.5）", L.avg, x => f3(avg(x.b))) + blk("本塁打", L.hr, x => x.b.hr + "本") + blk("打点", L.rbi, x => x.b.rbi) + blk("盗塁", L.sb, x => x.b.sb);
       else h += blk("防御率（規定投球回＝試合数×0.8）", L.era, x => era(x.s).toFixed(2)) + blk("勝利", L.w, x => x.s.w + "勝") + blk("奪三振", L.k, x => x.s.k) + blk("セーブ", L.sv, x => x.s.sv);
@@ -744,11 +752,16 @@
   }
   function playerDetail(id) {
     const p = P(id), b = S.bat[id], s = S.pit[id];
-    const rk = v => { const R = [[90, "S"], [80, "A"], [70, "B"], [60, "C"], [50, "D"], [40, "E"], [20, "F"], [0, "G"]]; const r = R.find(x => v >= x[0])[1]; return `<span class="rkm rk${r}">${r}</span>${v}`; };
+    // CPU球団の選手は、スカウトするまでランクだけ（特殊能力と潜在力は隠す）
+    const hide = window.PennantX && !PennantX.visible(id);
+    const rk = v => { const R = [[90, "S"], [80, "A"], [70, "B"], [60, "C"], [50, "D"], [40, "E"], [20, "F"], [0, "G"]]; const r = R.find(x => v >= x[0])[1]; return `<span class="rkm rk${r}">${r}</span>${hide ? "" : v}`; };
+    const veloTxt = hide ? (p.velo >= 152 ? "速い" : p.velo >= 145 ? "ふつう" : "遅め") : p.velo + "km";
     let ab = "";
-    if (p.type === "pitcher") ab = `<div class="abg"><span>球速</span><b>${p.velo}km</b><span>制球</span><b>${rk(p.control)}</b><span>スタミナ</span><b>${rk(p.stamina)}</b><span>守備</span><b>${rk(p.field || 50)}</b><span>回復</span><b>${rk(p.rec || 50)}</b></div><div class="note2">変化球：${(p.pitches || []).map(x => esc(x.name) + x.brk).join("・") || "なし"}</div>`;
+    if (p.type === "pitcher") ab = `<div class="abg"><span>球速</span><b>${veloTxt}</b><span>制球</span><b>${rk(p.control)}</b><span>スタミナ</span><b>${rk(p.stamina)}</b><span>守備</span><b>${rk(p.field || 50)}</b><span>回復</span><b>${rk(p.rec || 50)}</b></div><div class="note2">変化球：${(p.pitches || []).map(x => esc(x.name) + (hide ? "" : x.brk)).join("・") || "なし"}</div>`;
     else ab = `<div class="abg"><span>ミート</span><b>${rk(p.meet)}</b><span>パワー</span><b>${rk(p.power)}</b><span>走力</span><b>${rk(p.speed)}</b><span>肩力</span><b>${rk(p.arm)}</b><span>守備</span><b>${rk(E.fieldAt(p, p.pos))}</b><span>捕球</span><b>${rk(p.catch)}</b><span>送球</span><b>${rk(p.throw || 50)}</b><span>回復</span><b>${rk(p.rec || 50)}</b></div>`;
-    const sk = (p.skills || []).length ? `<div class="note2">特殊能力：${p.skills.map(esc).join("・")}</div>` : "";
+    const pot = window.PennantX ? PennantX.potOf(id) : 0;
+    const potTxt = hide ? `<div class="note2">潜在力：？（スカウトで分かります）</div>` : pot ? `<div class="note2">潜在力：${"★".repeat(pot)}${"☆".repeat(5 - pot)}</div>` : "";
+    const sk = hide ? "" : (p.skills || []).length ? `<div class="note2">特殊能力：${p.skills.map(esc).join("・")}</div>` : "";
     let st = "";
     if (b && p.type === "batter") st = `<div class="note2">今季：${b.g}試合 打率${f3(avg(b))} ${b.hr}本 ${b.rbi}打点 ${b.sb}盗塁</div>`;
     if (s) st = `<div class="note2">今季：${s.g}試合 ${s.w}勝${s.l}敗${s.sv}S 防御率${era(s).toFixed(2)} ${ip(s.outs)}回 ${s.k}奪三振</div>`;
@@ -762,7 +775,7 @@
         ${p.type === "pitcher" && (p.pitches || []).length < 5 ? `<button class="lrow" data-newp="1" ${pool >= 1000 ? "" : "disabled style='opacity:.45'"}><span class="nm">新しい球種を覚える（変化量1）</span><span class="v">1,000</span></button>` : ""}
         <div class="note2">個人の経験点から先に使い、足りない分はチーム経験点から使います</div>`;
     }
-    A().sheet(`<h3>${esc(p.no != null ? p.no + " " : "")}${esc(p.name)}</h3><div class="note2">${p.age}歳　${esc(p.throws)}投${esc(p.bats)}打　${p.type === "pitcher" ? esc(p.role) : esc(POSN[p.pos] || p.pos)}　総合${p.ovr}${S.fat[id] ? "　疲れ" + Math.round(S.fat[id]) : ""}</div>${ab}${sk}${st}${buy}`);
+    A().sheet(`<h3>${esc(p.no != null ? p.no + " " : "")}${esc(p.name)}</h3><div class="note2">${p.age}歳　${esc(p.throws)}投${esc(p.bats)}打　${p.type === "pitcher" ? esc(p.role) : esc(POSN[p.pos] || p.pos)}　総合${hide ? Growth.GRADES[Growth.gradeIdx(p.ovr)] : p.ovr}　${esc(T(teamOf(id)) ? T(teamOf(id)).short : "")}${S.fat[id] ? "　疲れ" + Math.round(S.fat[id]) : ""}</div>${ab}${potTxt}${sk}${st}${buy}`);
     const pay = c => { const a = Math.min(S.xp[id] || 0, c); S.xp[id] = (S.xp[id] || 0) - a; S.team.xp -= c - a; };
     $$("#msheetIn [data-buy]").forEach(b => b.onclick = () => { const k = b.dataset.buy, c = Growth.costUp(P(id), k); if ((S.xp[id] || 0) + S.team.xp < c || !Growth.canUp(P(id), k, gi(id))) return; pay(c); setP(Growth.up(P(id), k)); S.grade[id] = gi(id); save(); playerDetail(id); });
     $$("#msheetIn [data-grade]").forEach(b => b.onclick = () => { const g = gi(id), c = Growth.GRADE_BUY[g + 1]; if ((S.xp[id] || 0) + S.team.xp < c) return; pay(c); S.grade[id] = g + 1; save(); playerDetail(id); });
@@ -793,17 +806,24 @@
         ${item("trP", "練習（個人）", "選手1人、7試合、経験点×1.5", 3000)}
         ${item("trT", "練習（チーム）", "全員、3試合、経験点×1.3", 8000)}
         ${item("fat", "疲労回復", "選手1人の疲れ-50", 1000)}
-        ${item("scP", "スカウト（選手）", "CPU選手か新人候補1人の詳細（次の段階で使えるようになります）", 1000, true)}
-        ${item("scT", "スカウト（球団）", "CPU球団1つの全選手の詳細（次の段階）", 15000, true)}
-        ${item("scA", "スカウト（候補追加）", "新人候補が5人増える（次の段階）", 10000, true)}
+        ${item("scP", "スカウト（選手）", "CPU選手か新人候補1人の詳細が分かる（そのシーズン中）", 1000)}
+        ${item("scT", "スカウト（球団）", "CPU球団1つの全選手の詳細が分かる（そのシーズン中）", 15000)}
+        ${item("scA", "スカウト（候補追加）", "次の新人ドラフトの候補が5人増える", 10000)}
         <div class="note2">治療・調子アップは、ケガと調子の仕組みを入れたあとに売ります</div></div>
-      <div class="card"><h4>トレード・スカウト</h4><div class="note2">次の段階で作ります</div></div>`;
+      `;
+    $("#pBody").insertAdjacentHTML("afterbegin", PennantX.offerHTML() + `<div class="card"><h4>トレード</h4><div class="note2">${PennantX.tradeOpen() ? "CPU球団と交渉します。相手にとって得なら受けてくれます（期限は7月31日）" : "トレードの期限（7月31日）を過ぎました。オフシーズンにまたできます"}</div><button class="mbtn sub" id="trOpen" ${PennantX.tradeOpen() ? "" : "disabled"}>トレードを申し込む</button></div>`);
+    $("#trOpen").onclick = () => PennantX.tradeUI();
+    PennantX.bindOffer();
+    $$("#pBody [data-pd]").forEach(b => b.onclick = () => playerDetail(b.dataset.pd));
     $("#cvF").onclick = () => { if (S.team.funds < 1000) return; S.team.funds -= 1000; S.team.xp += 100; save(); render(); };
     $("#cvX").onclick = () => { if (S.team.xp < 100) return; S.team.xp -= 100; S.team.funds += 500; save(); render(); };
     $("#giveX").onclick = () => pickPlayer("経験点を渡す選手", id => { const v = Number(prompt(`${P(id).name}に渡す経験点（チーム ${S.team.xp}）`, Math.min(500, S.team.xp))); if (!(v > 0) || v > S.team.xp) return; S.team.xp -= v; S.xp[id] = (S.xp[id] || 0) + v; spendAuto(id); save(); render(); });
     $$("#pBody [data-shop]").forEach(b => b.onclick = () => {
-      const k = b.dataset.shop, price = { trP: 3000, trT: 8000, fat: 1000 }[k];
+      const k = b.dataset.shop, price = { trP: 3000, trT: 8000, fat: 1000, scP: 1000, scT: 15000, scA: 10000 }[k];
       if (S.team.funds < price) return;
+      if (k === "scP") return PennantX.scoutPlayer();
+      if (k === "scT") return PennantX.scoutTeam();
+      if (k === "scA") return PennantX.scoutAdd();
       if (k === "trT") { S.team.funds -= price; S.boost.team = (S.boost.team || 0) + 3; save(); render(); return; }
       pickPlayer(k === "trP" ? "練習する選手" : "疲れを取る選手", id => {
         S.team.funds -= price;
@@ -829,13 +849,14 @@
     const grp = lg => `<div class="lg2">${lg}・リーグ</div><div class="tgrid3">${TEAMS.filter(t => t.league === lg).map(t => `<button data-t="${t.key}" class="${np.team === t.key ? "sel" : ""}">${A().logo(t)}<span>${esc(t.short)}</span></button>`).join("")}</div>`;
     $("#pen").innerHTML = `
       <div class="hdr"><button class="back" id="nBack">‹</button><h2>新しくペナント</h2></div>
-      <div class="card" style="opacity:.5"><h4>オリジナル球団で始める</h4><div class="note2">自分の球団を作り、CPUのオリジナル球団と一緒に14球団でリーグ戦（あとの段階で作ります）</div></div>
+      <button class="card" id="nOrig" style="text-align:left;color:#fff"><h4>オリジナル球団で始める ›</h4><div class="note2">自分の球団を作り（パ・リーグ）、CPUのオリジナル球団（セ・リーグ）と一緒に14球団でリーグ戦。最初の選手はドラフト（実在選手は1球団3人まで・作った選手は自由）</div></button>
       <div class="card"><h4>実在球団で始める</h4><div class="note2">セ・パ12球団から1つ選ぶ（12球団でリーグ戦）</div>${grp("パ")}${grp("セ")}</div>
       <div class="card"><div class="row"><span>試合数</span><span class="v">同リーグ各3試合＋交流戦各1試合（21試合）</span></div>
         <h4>セーブ先</h4><div class="mseg" id="nSlot">${[1, 2, 3].map(i => `<button data-v="${i}" class="${np.slot === i ? "sel" : ""}">セーブ${i}${sl[i - 1] ? "（上書き）" : ""}</button>`).join("")}</div>
         <h4>難しさ</h4><div class="mseg" id="nLv">${[1, 2, 3, 4, 5].map(v => `<button data-v="${v}" class="${np.level === v ? "sel" : ""}">${v}</button>`).join("")}</div></div>
-      <button class="mbtn" id="nGo" ${np.team ? "" : "disabled style='opacity:.5'"}>${np.team ? esc(TB[np.team].short) + "で始める" : "球団を選んでください"}</button>`;
+      <button class="mbtn" id="nGo" ${np.team ? "" : "disabled style='opacity:.5'"}>${np.team ? esc(T(np.team).short) + "で始める" : "球団を選んでください"}</button>`;
     $("#nBack").onclick = () => { click(); A().home(); };
+    $("#nOrig").onclick = () => { click(); PennantX.newOriginal(); };
     $$("#pen [data-t]").forEach(b => b.onclick = () => { click(); np.team = b.dataset.t; newPennant(); });
     $$("#nSlot button").forEach(b => b.onclick = () => { np.slot = Number(b.dataset.v); newPennant(); });
     $$("#nLv button").forEach(b => b.onclick = () => { np.level = Number(b.dataset.v); Settings.set({ level: np.level }); newPennant(); });
@@ -848,19 +869,25 @@
 
   // ホーム画面のカード用
   function heroHTML(s, slot) {
-    const t = TB[s.my]; const r = s.rec[s.my];
-    const prev = S; S = s; let rank = 0, played = 0, tot = 0, vs = "";
+    const prev = S; S = s; let rank = 0, played = 0, tot = 0, vs = "", t, r;
     try {
+      t = T(s.my); r = s.rec[s.my];
       rank = standings(t.league).findIndex(x => x.k === s.my) + 1;
       tot = s.days.filter(x => x.games.some(y => y.h === s.my || y.a === s.my)).length;
       played = s.days.slice(0, s.di).filter(x => x.games.some(y => y.h === s.my || y.a === s.my)).length;
-      const d = s.days[s.di], g = d && d.games.find(y => y.h === s.my || y.a === s.my); if (g) vs = TB[g.h === s.my ? g.a : g.h].short;
+      const d = s.days[s.di], g = d && d.games.find(y => y.h === s.my || y.a === s.my); if (g) vs = T(g.h === s.my ? g.a : g.h).short;
     } finally { S = prev; }
+    const phaseTxt = s.phase === "post" ? "ポストシーズン" : s.phase === "off" ? "オフシーズン" : s.phase === "draft0" ? "開始時ドラフト" : "";
     return `<div class="row"><span class="pill">つづきから</span><span style="font-size:12px;color:#d7e6ff">セーブ${slot}</span></div>
       <div class="t">ペナントレース</div><div class="s">${esc(t.name)}　${s.year}年シーズン　第${Math.min(played + 1, tot)}戦 / ${tot}</div>
-      <div class="chips"><span>${rank}位</span><span>${r.w}勝${r.l}敗${r.t ? r.t + "分" : ""}</span>${s.phase === "done" ? "<span>シーズン終了</span>" : vs ? `<span>次：vs ${esc(vs)}</span>` : ""}</div>`;
+      <div class="chips"><span>${rank}位</span><span>${r.w}勝${r.l}敗${r.t ? r.t + "分" : ""}</span>${phaseTxt ? `<span>${phaseTxt}</span>` : vs ? `<span>次：vs ${esc(vs)}</span>` : ""}</div>`;
   }
-  function slotLabel(s) { const d = s.days[Math.min(s.di, s.days.length - 1)]; return `${TB[s.my].short}・${s.year}年 ${parseD(d.date).getMonth() + 1}月`; }
+  function slotLabel(s) { const prev = S; S = s; try { const d = s.days[Math.min(s.di, s.days.length - 1)]; return `${T(s.my).short}・${s.year}年 ${s.phase === "season" ? parseD(d.date).getMonth() + 1 + "月" : s.phase === "post" ? "ポストシーズン" : s.phase === "draft0" ? "開始時ドラフト" : "オフ"}`; } finally { S = prev; } }
 
+  window.PennantCore = {
+    get S() { return S; }, set S(v) { S = v; }, set SLOT(v) { SLOT = v; }, get PL() { return PL; },
+    P, setP, T, TB, BASE, rosterIds, isFarm, gameTeam, autoFarm, buildSchedule, buildPL, save, standings, teamOf, render, ensureScreen, springCamp, playerDetail, pickPlayer,
+    esc, label, parseD, ymd, click, gi, simGame, avg, era, f3, POSN, logo, busy, A, parkOf, reward, giveXp, applyFatigue, setTab: t => { tab = t; }, store,
+  };
   window.Pennant = { newPennant, open, heroHTML, slotLabel, _state: () => S, _playDay: playDay, _postDay: postDay, _allStar: allStarGame, _PL: () => PL };
 })();
