@@ -376,6 +376,54 @@
       };
     }
 
+    // ---- 守備シフト（守っている側ごと） ----
+    // inf：normal 定位置／in 前進／mid 中間／dp ゲッツー、of：normal／in 前進／deep 後退（長打警戒）、bunt：バントへの備え、pull：引っ張り対策
+    getShift(sideIdx) { this.shift = this.shift || [{}, {}]; return Object.assign({ inf: "normal", of: "normal", bunt: false, pull: false }, this.shift[sideIdx]); }
+    setShift(sideIdx, v) { this.shift = this.shift || [{}, {}]; this.shift[sideIdx] = Object.assign(this.getShift(sideIdx), v); }
+    shiftPos(sideIdx) {
+      const sh = this.getShift(sideIdx == null ? 1 - this.half : sideIdx);
+      if (sh.inf === "normal" && sh.of === "normal" && !sh.bunt && !sh.pull) return null;
+      const P = root.PlaySim || (typeof require !== "undefined" ? require("./play.js") : null);
+      const pos = {}; for (const k in P.POS) pos[k] = P.POS[k].slice();
+      const IF = ["1B", "2B", "SS", "3B"], OF = ["LF", "CF", "RF"];
+      if (sh.inf === "in") IF.forEach(k => { pos[k][1] -= 7; });
+      if (sh.inf === "mid") IF.forEach(k => { pos[k][1] -= 3.5; });
+      if (sh.inf === "dp") { pos["2B"] = [6.5, 34]; pos.SS = [-7, 34]; }
+      if (sh.of === "in") OF.forEach(k => { pos[k][1] -= 12; });
+      if (sh.of === "deep") OF.forEach(k => { pos[k][1] += 7; });
+      if (sh.bunt) { pos["1B"] = [17, 19.5]; pos["3B"] = [-17, 19.5]; }
+      if (sh.pull && this.batter) {
+        const sgn = this.batter.bats === "左" ? 1 : -1;   // 右打者は三塁側へ、左打者は一塁側へ寄せる
+        ["2B", "SS", "3B"].forEach(k => { pos[k][0] += sgn * 4.5; });
+        if (sgn > 0) pos["1B"][0] += 1.5;
+        OF.forEach(k => { pos[k][0] += sgn * 7; });
+      }
+      return pos;
+    }
+
+    // ---- 途中保存：試合の状態を JSON にして、あとで続きから再開する ----
+    toJSON() {
+      const id = p => p ? p.id : null;
+      const strip = t => Object.assign({}, t, { players: t.players.map(p => { const q = Object.assign({}, p); delete q.base; return q; }) });
+      return {
+        v: 1, teams: this.teams.map(strip),
+        side: this.side.map(sd => ({ order: sd.order.map(o => ({ id: o.player.id, pos: o.pos })), pitcher: sd.pitcher.id, used: Array.from(sd.used), bench: sd.bench.map(id), bullpen: sd.bullpen.map(id), bat: sd.bat, runs: sd.runs, hits: sd.hits, errors: sd.errors, lineScore: sd.lineScore.slice() })),
+        bases: this.bases.map(id), stats: Array.from(this.stats.entries()), pitchStats: Array.from(this.pitchStats.entries()), log: this.log.slice(-400),
+        f: { inning: this.inning, half: this.half, outs: this.outs, balls: this.balls, strikes: this.strikes, over: this.over, winner: this.winner, pa: this.pa, paPitch: this.paPitch, runsThisHalf: this.runsThisHalf, strategy: this.strategy, calm: this.calm, visits: this.visits, regIn: this.regIn, maxInning: this.maxInning, lvl: this.lvl, cpuSides: this.cpuSides, park: this.park, shift: this.shift },
+      };
+    }
+    static fromJSON(d) {
+      const g = Object.create(Game.prototype);
+      g.teams = d.teams;
+      const all = {}; d.teams.forEach(t => t.players.forEach(p => { all[p.id] = p; }));
+      const P = id => id == null ? null : all[id];
+      g.side = d.side.map((s, i) => ({ team: d.teams[i], order: s.order.map(o => ({ player: P(o.id), pos: o.pos })), pitcher: P(s.pitcher), used: new Set(s.used), bench: s.bench.map(P), bullpen: s.bullpen.map(P), bat: s.bat, runs: s.runs, hits: s.hits, errors: s.errors, lineScore: s.lineScore }));
+      g.bases = d.bases.map(P); g.stats = new Map(d.stats); g.pitchStats = new Map(d.pitchStats); g.log = d.log;
+      Object.assign(g, d.f);
+      g.stealPlan = null;
+      return g;
+    }
+
     // 難しさの補正：そのチームがCPUなら（難しさ−3）、自分のチームなら0
     lvAdj(sideIdx) { return this.cpuSides.includes(sideIdx) ? this.lvl - 3 : 0; }
 
@@ -521,7 +569,7 @@
       // その守備位置の守備適性を守備力として渡す（本来の位置でなければ下がる）。スローイングは送球の正確さ
       for (const k of ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"]) { const f = this.fielder(k); fielders[k] = f ? Object.assign({}, f, { field: fieldAt(f, k), thr: f.throw }) : f; }
       return Object.assign({
-        batter: this.batter, bases: this.bases.slice(), outs: this.outs, fielders, park: this.park,
+        batter: this.batter, bases: this.bases.slice(), outs: this.outs, fielders, park: this.park, posOv: this.shiftPos(),
         running: this.strategy === "steal" || this.strategy === "hitrun",
         seed: Math.floor(R.rand() * 2147483647),
       }, o);

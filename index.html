@@ -158,6 +158,46 @@ select { width: 100%; font: inherit; font-size: 16px; padding: 12px; border-radi
 .fab.sel { background: #e53935; border-color: #ffd34d; }
 #game.manual #panel { display: none; }
 
+
+/* ---- 縦持ちの試合画面（スコアは左上、監督は右上、下に投手と打者のパネル） ---- */
+#game #sbox { left: 6px; right: auto; }
+#game #mgrBox { left: auto; right: 8px; }
+#menuFab, #changeFab, #game #panel, #toolbar, #info, #info2, #timeBar { display: none !important; }
+#ppanels { position: absolute; left: 6px; right: 6px; bottom: calc(6px + var(--safe-b)); z-index: 5; display: flex; gap: 6px; pointer-events: none; }
+.pp { flex: 1; min-width: 0; background: rgba(0,0,0,.82); border: 2px solid #fcfcfc; padding: 4px 6px 5px; font-size: 11px; line-height: 1.35; color: #fcfcfc; }
+.pp .h { color: #fcd800; font-size: 10px; }
+.pp .nm { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp .sub { color: #bcbcbc; white-space: nowrap; overflow: hidden; }
+.pp .bar { display: flex; align-items: center; gap: 4px; }
+.pp .bar span { width: 4.3em; color: #bcbcbc; white-space: nowrap; font-size: 10px; }
+.pp .bar i { flex: 1; height: 5px; background: #333; position: relative; }
+.pp .bar i b { position: absolute; left: 0; top: 0; bottom: 0; background: #f8b800; }
+.pp .bar em { font-style: normal; width: 3.2em; text-align: right; white-space: nowrap; }
+#game .fab { right: 10px; bottom: auto; top: 46%; width: 64px; height: 64px; }
+#buntFab { top: calc(46% + 74px) !important; }
+#ticker { position: absolute; left: 6px; right: 6px; bottom: calc(132px + var(--safe-b)); z-index: 5; pointer-events: none; display: none; }
+#ticker.on { display: block; }
+#ticker div { background: rgba(0,0,0,.78); color: #fcfcfc; font-size: 13px; padding: 3px 8px; margin-top: 3px; border-left: 4px solid #f8b800; }
+#ticker div.old { opacity: .6; border-left-color: #888; }
+#ticker div.result, #ticker div.score { color: #fcd800; }
+/* タイムメニュー（下から出る1列） */
+#tsheet { position: fixed; inset: 0; z-index: 12; display: none; background: rgba(0,0,0,.55); align-items: flex-end; }
+#tsheet.on { display: flex; }
+#tsheetIn { width: 100%; max-height: 86%; overflow-y: auto; background: #10161f; border-radius: 18px 18px 0 0 !important; padding: 14px 14px calc(14px + var(--safe-b)); display: flex; flex-direction: column; gap: 8px; font-family: -apple-system, "Hiragino Sans", sans-serif !important; -webkit-font-smoothing: auto !important; }
+#tsheetIn * { font-family: inherit !important; }
+#tsheetIn .th { display: flex; justify-content: space-between; align-items: center; color: #fff; }
+#tsheetIn .th b { font-size: 18px; font-weight: 800 !important; }
+#tsheetIn .th button { border: 1px solid rgba(255,255,255,.3) !important; background: rgba(255,255,255,.08); color: #fff; border-radius: 10px !important; padding: 8px 12px; font-size: 14px; }
+#tsheetIn .ti { text-align: left; border: 1px solid rgba(255,255,255,.12) !important; background: rgba(255,255,255,.06); color: #fff; border-radius: 12px !important; padding: 11px 14px; display: flex; flex-direction: column; gap: 2px; }
+#tsheetIn .ti b { font-size: 16px; font-weight: 700 !important; }
+#tsheetIn .ti small { font-size: 12px; color: rgba(255,255,255,.6); }
+#tsheetIn .ti:disabled { opacity: .35; }
+#tsheetIn .ti.red b { color: #ff8a80; }
+#tsheetIn .ti.sel { border-color: #ffcc33 !important; background: rgba(255,204,51,.12); }
+#tsheetIn .grp2 { font-size: 12px; color: rgba(255,255,255,.6); margin-top: 4px; }
+#tsheetIn .row2 { display: flex; gap: 6px; }
+#tsheetIn .row2 .ti { flex: 1; align-items: center; padding: 10px 4px; }
+
 /* シート */
 #sheet { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; align-items: flex-end; z-index: 10; }
 #sheet.on { display: flex; }
@@ -379,6 +419,9 @@ body.retro ::-webkit-scrollbar { width: 6px; } body.retro ::-webkit-scrollbar-th
     <div id="pmenu"></div>
     <button id="pchip"></button>
     <button id="powerFab" class="fab">強振</button>
+    <button id="buntFab" class="fab">バント</button>
+    <div id="ticker"></div>
+    <div id="ppanels"><div class="pp" id="ppP"></div><div class="pp" id="ppB"></div></div>
     <button id="menuFab" class="fab2">MENU</button>
     <button id="changeFab" class="fab2">CHANGE</button>
     <div id="feed"></div>
@@ -396,6 +439,7 @@ body.retro ::-webkit-scrollbar { width: 6px; } body.retro ::-webkit-scrollbar-th
 <section id="result" class="screen"></section>
 
 <div id="sheet"><div id="sheetIn"></div></div>
+<div id="tsheet"><div id="tsheetIn"></div></div>
 
 <script src="data/players.js"></script>
 <script src="js/play.js"></script>

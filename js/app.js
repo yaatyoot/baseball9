@@ -65,6 +65,7 @@
     const sps = my.players.filter(p => p.type === "pitcher" && p.role === "先発").sort((a, b) => b.ovr - a.ovr);
     if (!sps.some(p => p.id === ex.sp)) ex.sp = "";
     const pk = Parks.BY[ex.park];
+    const susp = store.get("b9.exhSusp", null);
     const pick = (t, i, lbl) => `<button class="tpick ${ex.side === i ? "me" : ""}" data-pick="${i}"><small>${lbl}</small>${logo(t)}<b>${esc(t.short)}</b><small>変える</small></button>`;
     $("#exh").innerHTML = `
       <div class="hdr"><button class="back" id="xBack">‹</button><h2>1試合だけ遊ぶ</h2></div>
@@ -78,6 +79,7 @@
         <div class="note2">${esc(pk.theme)}</div>
         <h4>昼夜</h4><div class="mseg" id="xDay"><button data-v="1" class="${ex.day ? "sel" : ""}">デーゲーム</button><button data-v="0" class="${ex.day ? "" : "sel"}">ナイター</button></div>
         <h4>イニング</h4><div class="step"><button id="xInnM">−</button><b>${ex.inn}回</b><button id="xInnP">＋</button><span class="note2">1〜9回で選べる</span></div></div>
+      ${susp ? `<button class="mbtn sub" id="xResume">中断した試合を再開（${esc(susp.label)}）</button>` : ""}
       <button class="mbtn" id="xGo">プレイボール</button>`;
     const save = () => store.set("b9.exh", ex);
     $("#xBack").onclick = () => { click(); home(); };
@@ -93,7 +95,16 @@
       const starters = [null, null];
       if (ex.sp) starters[ex.side] = my.players.find(p => p.id === ex.sp);
       const park = Parks.forGame(ex.park, { roofOpen: Parks.roofOpen(ex.park, ex.day) });
-      GameUI.startGame({ away: A, home: H, userSide: ex.side, park, isDay: ex.day, innings: ex.inn, starters, label: "1試合", onLeave: exhibition, doneLabel: "もどる" });
+      const label = `${A.short}対${H.short}`;
+      const meta = { side: ex.side, isDay: ex.day, inn: ex.inn, label };
+      GameUI.startGame({ away: A, home: H, userSide: ex.side, park, isDay: ex.day, innings: ex.inn, starters, label: "1試合", onLeave: exhibition, doneLabel: "もどる",
+        onSuspend: json => store.set("b9.exhSusp", Object.assign({ g: json }, meta)), onEnd: () => localStorage.removeItem("b9.exhSusp") });
+    };
+    if ($("#xResume")) $("#xResume").onclick = () => {
+      click();
+      const R = susp.g;
+      GameUI.startGame({ away: R.teams[0], home: R.teams[1], userSide: susp.side, park: R.f.park, isDay: susp.isDay, innings: susp.inn, resume: R, label: "1試合", onLeave: exhibition, doneLabel: "もどる",
+        onSuspend: json => store.set("b9.exhSusp", Object.assign({}, susp, { g: json })), onEnd: () => localStorage.removeItem("b9.exhSusp") });
     };
   }
   function pickTeam(i) {

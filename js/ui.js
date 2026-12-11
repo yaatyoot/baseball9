@@ -51,9 +51,9 @@
     const isDay = !!c.isDay;
     const S = window.Settings ? Settings.get() : {};
     autoSpeed = S.speed || 2;
-    G = new E.Game({ away: c.away, home: c.home, starters: c.starters || [null, null], lineups: c.lineups, park, fatigue: curFatigue, cpuSides: c.cpuSides || [1 - userSide], innings: c.innings || 9, level: c.level || S.level || 3 });
+    G = c.resume ? E.Game.fromJSON(c.resume) : new E.Game({ away: c.away, home: c.home, starters: c.starters || [null, null], lineups: c.lineups, park, fatigue: curFatigue, cpuSides: c.cpuSides || [1 - userSide], innings: c.innings || 9, level: c.level || S.level || 3 });
     G._fatigueSaved = false;
-    G.log.unshift({ text: `${gameInfo.label} ${park ? park.name + " " : ""}${isDay ? "デーゲーム" : "ナイター"}${c.innings && c.innings < 9 ? `（${c.innings}回まで）` : ""}`, kind: "info" });
+    if (!c.resume) G.log.unshift({ text: `${gameInfo.label} ${park ? park.name + " " : ""}${isDay ? "デーゲーム" : "ナイター"}${c.innings && c.innings < 9 ? `（${c.innings}回まで）` : ""}`, kind: "info" });
     mode = c.mode || "manual";
     show("game");
     $("#game").classList.toggle("retro", RETRO_UI);
@@ -68,7 +68,7 @@
     renderFeed(true);
     loop();
   }
-  function leaveGame() { runToken++; G = null; if (view) { view.dispose(); view = null; } const c = cfg; cfg = null; if (c && c.onLeave) c.onLeave(); else if (window.App) App.home(); }
+  function leaveGame(suspended) { runToken++; $("#tsheet").classList.remove("on"); $("#ticker").classList.remove("on"); hideBatUI(); G = null; if (view) { view.dispose(); view = null; } const c = cfg; cfg = null; if (c && c.onLeave) c.onLeave(); else if (window.App) App.home(); }
 
   let lastHalfKey = null;
   function setTeamsIn3D(force) {
@@ -83,6 +83,7 @@
       lastHalfKey = key;
     }
     view.setBatter(G.batter);
+    if (view.setHomes) view.setHomes(G.shiftPos());
     updateBoard();
   }
   function updateBoard() {
@@ -123,6 +124,7 @@
         ui.infoTimer = setTimeout(() => { $("#info").classList.remove("show"); $("#info2").classList.remove("show"); }, 3500);
       }
     }
+    renderPanels();
     $("#modeBtn").textContent = mode === "manual" ? "手動 ▶ 自動" : "自動 ▶ 手動";
     $("#modeBtn").classList.toggle("on", mode === "auto");
     // 9 Innings風のスコア表示
@@ -135,6 +137,24 @@
     document.querySelector(".sbBases .b2").classList.toggle("on", !!G.bases[1]);
     document.querySelector(".sbBases .b3").classList.toggle("on", !!G.bases[2]);
     $("#game").classList.toggle("manual", mode === "manual");
+  }
+
+  // 下のパネル：投手と打者の名前・成績・能力（常に出す）
+  function bar(lbl, v, txt) { return `<div class="bar"><span>${lbl}</span><i><b style="width:${Math.max(2, Math.min(100, v))}%"></b></i><em>${txt != null ? txt : rankOf(v) + v}</em></div>`; }
+  function seasonOf(p) { return (cfg && cfg.season && cfg.season(p)) || null; }
+  function renderPanels() {
+    if (!G || G.over) { $("#ppanels").style.display = "none"; return; }
+    $("#ppanels").style.display = "";
+    const b = G.batter, p = G.pitcher, ps = G.ps(p), slot = G.off.order[G.off.bat];
+    const sb = seasonOf(b), sp = seasonOf(p);
+    const f3 = v => v.toFixed(3).replace(/^0/, "");
+    const bLine = sb ? `${sb.ab ? f3(sb.h / sb.ab) : "-"} ${sb.hr}本 ${sb.rbi}打点` : b.stats ? `${b.stats.avg != null ? f3(b.stats.avg) : "-"} ${b.stats.hr || 0}本` : "";
+    const pLine = sp ? `防御率${sp.outs ? (sp.r * 27 / sp.outs).toFixed(2) : "-"} ` : p.stats && p.stats.era != null ? `防御率${p.stats.era.toFixed(2)} ` : "";
+    const today = G.st(b);
+    $("#ppP").innerHTML = `<div class="h">投手 ${G.def.team.short}</div><div class="nm">${escapeHtml(p.name)}</div><div class="sub">${pLine}${ps ? ps.pc : 0}球</div>` +
+      bar("球速", (p.velo - 120) * 2.5, p.velo + "km") + bar("制球", p.control) + bar("スタミナ", p.stamina);
+    $("#ppB").innerHTML = `<div class="h">打者 ${G.off.bat + 1}番 ${E.POS_NAME[slot.pos]}</div><div class="nm">${escapeHtml(b.name)}</div><div class="sub">${bLine}　今日${today.ab}-${today.h}</div>` +
+      bar("ミート", b.meet) + bar("パワー", b.power) + bar("走力", b.speed);
   }
 
   // ---------------- 一球速報 ----------------
@@ -375,13 +395,13 @@
 
   // ---- 自動 ----
   async function autoStep(token) {
-    setFeed(true);
+    setFeed(false); hideBatUI();
     $("#hint").textContent = ""; inp.mode = null; ui.showAim = false;
-    renderPanelAuto();
+    $("#ticker").classList.add("on");
     const before = G.half;
     G.autoPitch();
-    renderScore(); renderFeed();
-    if (G.half !== before) setTeamsIn3D();
+    renderScore(); renderFeed(); renderTicker();
+    if (G.half !== before) setTeamsIn3D(); else setTeamsIn3D();
     await sleep(SPEED_MS[autoSpeed] || 700);
   }
   // 演出の速さ（自動進行）：ゆっくり・ふつう・速い・とても速い（設定で選び、試合中も変えられる）
@@ -395,9 +415,15 @@
     $("#toManual").onclick = () => switchMode("manual");
   }
 
+  // 自動進行の一球速報：球場の映像のまま、下に文字で最近の数球を流す
+  function renderTicker() {
+    const L = G.log.filter(l => l.kind !== "batter").slice(-3);
+    $("#ticker").innerHTML = L.map((l, i) => `<div class="${l.kind} ${i < L.length - 1 ? "old" : ""}">${escapeHtml(l.text)}</div>`).join("");
+  }
+
   // ---- 手動：打撃（タップでスイング、スワイプで打ち分け） ----
   async function manualBat(token) {
-    setFeed(false); closePitchMenu(true);
+    setFeed(false); closePitchMenu(true); $("#ticker").classList.remove("on");
     ui.showAim = false; inp.mode = "bat";
     $("#hint").textContent = "タップでスイング／上下左右にスワイプで打ち分け";
     renderPanelBat();
@@ -448,14 +474,19 @@
   }
 
   function renderPanelBat() {
-    // 強振だけ画面に出す。バント・盗塁・エンドランは MENU の中
-    const f = $("#powerFab");
-    f.classList.add("show"); f.classList.toggle("sel", !!ui.power);
-    f.textContent = ui.power ? "強振\nON" : "強振";
-    f.onclick = e => { e.stopPropagation(); ui.power = !ui.power; renderPanelBat(); };
+    // 画面に出すのは「強振」と「バント」だけ。盗塁・エンドランはタイムメニューの「作戦」から
+    const f = $("#powerFab"), bt = $("#buntFab");
+    const bunt = G && G.strategy === "bunt";
+    f.classList.add("show"); f.classList.toggle("sel", !!ui.power && !bunt);
+    f.textContent = ui.power && !bunt ? "強振\nON" : "強振";
+    f.onclick = e => { e.stopPropagation(); ui.power = !ui.power; if (ui.power && G.strategy === "bunt") G.setStrategy(null); renderPanelBat(); };
     f.onpointerdown = e => e.stopPropagation();
+    bt.classList.add("show"); bt.classList.toggle("sel", bunt);
+    bt.textContent = bunt ? "バント\nON" : "バント";
+    bt.onclick = e => { e.stopPropagation(); if (!G || G.over || G.half !== userSide) return; G.setStrategy(bunt ? null : "bunt"); if (!bunt) ui.power = false; renderPanelBat(); };
+    bt.onpointerdown = e => e.stopPropagation();
   }
-  function hideBatUI() { $("#powerFab").classList.remove("show"); }
+  function hideBatUI() { $("#powerFab").classList.remove("show"); $("#buntFab").classList.remove("show"); }
 
   // ---- 手動：投球（球種を選び、指を置いて狙い、離すと投げる） ----
   let pitchUIRefresh = null;
@@ -463,7 +494,7 @@
     const el = $("#ptCourse"); if (el && G && !G.over) el.textContent = E.courseName(ui.aim.x, ui.aim.y, G.batter.bats);
   }
   async function manualPitch(token) {
-    setFeed(false); hideBatUI();
+    setFeed(false); hideBatUI(); $("#ticker").classList.remove("on");
     G.cpuOffense();
     renderScore(); updateBoard();
     if (G.over) return;
@@ -565,36 +596,87 @@
     if (view && view.managerAct) view.managerAct("time");
     flash("タイム", "", 900, true);
     if (window.SFX) SFX.call("タイム");
-    renderTimeBar();
+    openTimeMenu();
     await new Promise(r => { resumeTime = r; });
     resumeTime = null;
-    $("#timeBar").classList.remove("on"); $("#mgrBox").classList.remove("req");
+    $("#timeBar").classList.remove("on"); $("#tsheet").classList.remove("on"); $("#mgrBox").classList.remove("req");
     if (view && view.managerAct) view.managerAct("idle");
     ui.paused = false;
     if (G && !G.over && throwWaiter) { if (menuWas) openPitchMenu(); else if (aimWas) closePitchMenu(); }
     $("#hint").textContent = hint;
     renderScore();
   }
-  function renderTimeBar() {
-    const offense = G.half === userSide && mode === "manual";
-    const defense = G.half !== userSide && mode === "manual";
-    const left = G.visitsLeft(userSide);
-    $("#timeBtns").innerHTML = `<button id="tTac">采配・選手交代</button>${offense ? `<button id="tStr">作戦</button>` : ""}${defense ? `<button id="tVis" ${left > 0 ? "" : "disabled"}>マウンドへ（残り${left}）</button>` : ""}<button id="tGo" class="go">再開</button>`;
-    $("#timeBar").classList.add("on");
-    $$("#timeBar button").forEach(b => b.onpointerdown = e => e.stopPropagation());
-    $("#tTac").onclick = () => openTactics();
-    if (offense) $("#tStr").onclick = () => openMenu();
-    if (defense) $("#tVis").onclick = async () => {
+  // ---- タイムメニュー：画面の下から出る1列（その場で使えない項目は薄く表示して押せない） ----
+  function tsheet(html) { $("#tsheetIn").innerHTML = html; $("#tsheet").classList.add("on"); $$("#tsheetIn button").forEach(b => b.onpointerdown = e => e.stopPropagation()); }
+  function resumeFromTime() { $("#tsheet").classList.remove("on"); closeSheet(); if (resumeTime) resumeTime(); }
+  function openTimeMenu() {
+    if (!G || G.over) return resumeFromTime();
+    const offense = G.half === userSide, left = G.visitsLeft(userSide);
+    const it = (id, t, sub, dis, cls) => `<button class="ti ${cls || ""}" id="${id}" ${dis ? "disabled" : ""}><b>${t}</b><small>${sub}</small></button>`;
+    tsheet(`<div class="th"><b>タイム</b><button id="tmBack">試合に戻る</button></div>
+      ${it("tmStr", "作戦", "盗塁・エンドラン・スクイズ（攻撃中だけ）", !offense)}
+      ${it("tmSub", "選手交代", "代打・代走・継投・守備交代")}
+      ${it("tmShift", "守備シフト", "内野：前進・中間・ゲッツー／外野：前進・後退（長打警戒）／バント／引っ張り対策", offense)}
+      ${it("tmCoach", "コーチ", `マウンドへ行く（残り${left}回）`, offense || left <= 0)}
+      ${it("tmIbb", "申告敬遠", "打者を一塁へ歩かせる", offense)}
+      ${it("tmMode", "手動・自動", `いまは${mode === "manual" ? "手動" : "自動"}（押すと${mode === "manual" ? "自動" : "手動"}に）`)}
+      ${it("tmSave", "セーブ", "続けながら保存", !(cfg && cfg.onSuspend))}
+      ${it("tmQuit", "試合中断", cfg && cfg.onSuspend ? "保存してホームへ戻る" : "やめてもどる（この試合は保存されません）", false, "red")}`);
+    $("#tmBack").onclick = resumeFromTime;
+    $("#tmStr").onclick = openStrategy;
+    $("#tmSub").onclick = () => { $("#tsheet").classList.remove("on"); openTactics(true); };
+    $("#tmShift").onclick = openShift;
+    $("#tmCoach").onclick = async () => {
       if (G.visitsLeft(userSide) <= 0) return;
-      $("#timeBar").classList.remove("on");
+      $("#tsheet").classList.remove("on");
       G.moundVisit(userSide);
       renderFeed();
       if (view && view.moundVisit) await view.moundVisit(G.def.team, userSide === 1);
       else await sleep(1500);
       flash("マウンドで一息", `${G.pitcher.name}が少し落ち着いた（次の3人）`, 1600);
-      if (G && !G.over) renderTimeBar();
+      if (G && !G.over) resumeFromTime();
     };
-    $("#tGo").onclick = () => { closeSheet(); if (resumeTime) resumeTime(); };
+    $("#tmIbb").onclick = () => {
+      $("#tsheet").classList.remove("on");
+      G.intentionalWalk(); flash("申告敬遠", "", 900); if (window.SFX) SFX.call("ボール");
+      renderScore(); renderFeed(); setTeamsIn3D();
+      runToken++; swingWaiter = null; throwWaiter = null; inp.mode = null;
+      if (resumeTime) resumeTime();
+      setTimeout(loop, 400);
+    };
+    $("#tmMode").onclick = () => { const m = mode === "manual" ? "auto" : "manual"; $("#tsheet").classList.remove("on"); if (resumeTime) resumeTime(); switchMode(m); };
+    $("#tmSave").onclick = () => { if (cfg && cfg.onSuspend) { cfg.onSuspend(G.toJSON(), false); flash("セーブしました", "", 900); } };
+    $("#tmQuit").onclick = () => {
+      if (cfg && cfg.onSuspend) { cfg.onSuspend(G.toJSON(), true); $("#tsheet").classList.remove("on"); leaveGame(true); }
+      else if (confirm("試合をやめますか？（この試合は保存されません）")) { $("#tsheet").classList.remove("on"); leaveGame(); }
+    };
+  }
+  function openStrategy() {
+    const st = G.strategy, r1 = !!G.bases[0], r2 = !!G.bases[1], r3 = !!G.bases[2];
+    const b = (v, t, sub, dis) => `<button class="ti ${st === v ? "sel" : ""}" data-st="${v}" ${dis ? "disabled" : ""}><b>${t}</b><small>${sub}</small></button>`;
+    tsheet(`<div class="th"><b>作戦（次の球）</b><button id="tmBack2">もどる</button></div>
+      ${b("steal", "盗塁", "走者がスタートを切る", !(r1 || r2))}
+      ${b("hitrun", "エンドラン", "走者が走り、打者は必ず打つ", !r1)}
+      ${b("bunt", r3 ? "スクイズ・バント" : "バント", "次の球をバントする")}
+      ${b("", "作戦なし", "打者にまかせる")}`);
+    $("#tmBack2").onclick = openTimeMenu;
+    $$("#tsheetIn [data-st]").forEach(x => x.onclick = () => { G.setStrategy(x.dataset.st || null); if (x.dataset.st === "bunt") ui.power = false; resumeFromTime(); if (mode === "manual" && G.half === userSide) renderPanelBat(); });
+  }
+  function openShift() {
+    const sh = G.getShift(1 - G.half);
+    const opt = (k, v, t) => `<button class="ti ${sh[k] === v ? "sel" : ""}" data-k="${k}" data-v="${v}"><b>${t}</b></button>`;
+    tsheet(`<div class="th"><b>守備シフト</b><button id="tmBack2">もどる</button></div>
+      <div class="grp2">内野</div><div class="row2">${opt("inf", "normal", "定位置")}${opt("inf", "mid", "中間")}${opt("inf", "in", "前進")}${opt("inf", "dp", "ゲッツー")}</div>
+      <div class="grp2">外野</div><div class="row2">${opt("of", "normal", "定位置")}${opt("of", "in", "前進")}${opt("of", "deep", "後退（長打警戒）")}</div>
+      <div class="grp2">そのほか</div><div class="row2">${opt("bunt", true, "バントへの備え")}${opt("pull", true, "引っ張り対策")}</div>
+      <div class="grp2">引っ張り対策は打者に合わせて左右に寄せます（右打者は三塁側、左打者は一塁側）</div>
+      <button class="ti" id="tmShReset"><b>すべて定位置に戻す</b></button>`);
+    $("#tmBack2").onclick = openTimeMenu;
+    $$("#tsheetIn [data-k]").forEach(x => x.onclick = () => {
+      const k = x.dataset.k, v = x.dataset.v === "true" ? !sh[k] : x.dataset.v;
+      G.setShift(1 - G.half, { [k]: v }); setTeamsIn3D(); openShift();
+    });
+    $("#tmShReset").onclick = () => { G.setShift(1 - G.half, { inf: "normal", of: "normal", bunt: false, pull: false }); setTeamsIn3D(); openShift(); };
   }
 
   // ---- 盗塁：投げる前に計画を決め、走者のスタートから見せる ----
@@ -786,7 +868,7 @@
   $("#tacticBtn").onclick = () => openTactics();
 
   function sheet(html) { $("#sheetIn").innerHTML = html + `<button class="close" id="sheetClose">閉じる</button>`; $("#sheet").classList.add("on"); $("#sheetClose").onclick = closeSheet; }
-  function closeSheet() { $("#sheet").classList.remove("on"); }
+  function closeSheet() { const was = $("#sheet").classList.contains("on"); $("#sheet").classList.remove("on"); if (was && tacticsFromTime && ui.paused && !$("#tsheet").classList.contains("on")) { tacticsFromTime = false; openTimeMenu(); } }
   $("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") closeSheet(); });
 
   function openMenu() {
@@ -848,15 +930,13 @@
     sheet(`<h3>オーダー</h3>${block(G.side[0])}${block(G.side[1])}`);
   }
 
-  function openTactics() {
+  function openTactics(fromTime) {
     if (!G || G.over) return;
+    tacticsFromTime = !!fromTime;
     const me = G.side[userSide];
     const offense = G.half === userSide;
-    let html = `<h3>采配（${offense ? "攻撃" : "守備"}）</h3>`;
+    let html = `<h3>選手交代（${offense ? "攻撃" : "守備"}）</h3>`;
     if (offense) {
-      html += `<div class="grp">作戦（次の球）</div><div class="prow">
-        <button class="pbtn" data-st="bunt">バント</button><button class="pbtn" data-st="steal" ${G.bases[0] || G.bases[1] ? "" : "disabled"}>盗塁</button>
-        <button class="pbtn" data-st="hitrun" ${G.bases[0] ? "" : "disabled"}>エンドラン</button><button class="pbtn" data-st="">なし</button></div>`;
       html += `<div class="grp">代打（打者：${G.batter.name}）</div>`;
       html += me.bench.map(p => `<button class="li" data-ph="${p.id}"><span>${p.name}<small>　${p.pos}</small>${fatigueTag(p.fatigue)}</span><small>${rk("ミ", p.meet)} ${rk("パ", p.power)} ${rk("走", p.speed)}</small></button>`).join("") || `<div class="note">控え野手がいません</div>`;
       const runners = G.bases.map((r, i) => r ? { r, i } : null).filter(Boolean);
@@ -874,7 +954,6 @@
         const used = me.used.has(p.id);
         return `<button class="li" data-rp="${p.id}" ${used ? "disabled" : ""}><span>${p.name}<small>　${p.role}</small>${fatigueTag(p.fatigue)}</span><small>${p.velo}km ${rk("制", p.control)} ${rk("総", p.ovr)}${skillsHTML(p)}${used ? "（登板済）" : ""}</small></button>`;
       }).join("");
-      html += `<div class="grp">その他</div><button class="li" id="ibb"><span>敬遠（${G.batter.name}）</span></button>`;
       html += `<div class="grp">守備交代</div>`;
       html += me.order.map((o, i) => o.pos === "DH" ? "" : `<div class="note" style="margin:6px 2px">${E.POS_NAME[o.pos]} ${o.player.name}（${rk("守", E.fieldAt(o.player, o.pos))}）→</div>` +
         me.bench.filter(p => E.fieldAt(p, o.pos) >= 30).sort((a, b) => E.fieldAt(b, o.pos) - E.fieldAt(a, o.pos)).map(p => `<button class="li" data-df="${p.id}" data-slot="${i}"><span>${p.name}${fatigueTag(p.fatigue)}</span><small>${rk("守", E.fieldAt(p, o.pos))} ${rk("肩", p.arm)} ${rk("送", p.throw)} ${rk("捕", p.catch)}</small></button>`).join("")).join("");
@@ -891,6 +970,7 @@
     $$("#sheetIn [data-df]").forEach(b => b.onclick = () => { const p = me.bench.find(x => x.id === b.dataset.df); G.substitute(userSide, Number(b.dataset.slot), p); afterSub(); });
     const ibb = $("#ibb"); if (ibb) ibb.onclick = () => { closeSheet(); G.intentionalWalk(); flash("敬遠", "", 900); renderScore(); renderFeed(); runToken++; setTimeout(loop, 400); };
   }
+  let tacticsFromTime = false;
   function afterSub() {
     closeSheet(); renderScore(); renderFeed(); setTeamsIn3D(true);
     if (mode === "manual" && G.half !== userSide && pitchUIRefresh) pitchUIRefresh();

@@ -252,7 +252,7 @@ void main(void) {
     function setTeams(def, off) {
       offTeam = off.team; offHome = off.home; defTeam = def.team; defHome = def.home;
       for (const k in fielders) disposePerson(fielders[k]);
-      fielders = {};
+      fielders = {}; homesKey = "";
       for (const [k, [x, z]] of Object.entries(FIELD_HOME)) {
         const pl = def.players ? def.players[k] : null;
         const f = makePerson(def.team, def.home, pl, { glove: true, catcherGear: k === "C", firstBase: k === "1B" });
@@ -288,6 +288,15 @@ void main(void) {
       disposePerson(batter);
       batter = makePerson(offTeam, offHome, player, { batter: true });
       layoutBatter();
+    }
+    // 守備シフト：野手の立ち位置を変える（map が null なら定位置）
+    let homesKey = "";
+    function setHomes(map) {
+      const key = map ? JSON.stringify(map) : "";
+      if (key === homesKey || flying) return;
+      homesKey = key;
+      for (const [k, f] of Object.entries(fielders)) { const src = (map && map[k]) || FIELD_HOME[k]; if (src) f.home = { x: src[0], z: src[1] }; }
+      resetFielders();
     }
     function resetFielders() {
       for (const f of Object.values(fielders)) {
@@ -1349,7 +1358,7 @@ void main(void) {
 
     battingCam(true);
     return {
-      kind: "3d", busy: () => flying, foulFx, setManager, managerAct, moundVisit, layoutManager(rect) { mgrRect = rect; layoutMgrCam(); }, stealStart, stealFinish, stealCancel, stealClear, debugSteal(v) { if (steal) { steal.vNow = v; steal.lastNow = performance.now(); steal.freeze = true; } }, previewPath, setTeams, setBatter, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames, miniState,
+      kind: "3d", busy: () => flying, foulFx, setManager, managerAct, moundVisit, layoutManager(rect) { mgrRect = rect; layoutMgrCam(); }, stealStart, stealFinish, stealCancel, stealClear, debugSteal(v) { if (steal) { steal.vNow = v; steal.lastNow = performance.now(); steal.freeze = true; } }, previewPath, setTeams, setHomes, setBatter, throwPitch, swing, contactFx, playPlay, zoneRect, nameLabels, setFielderNames, miniState,
       updateScoreboard: info => stadium.drawScoreboard(info),
       resize: onResize, isFlying: () => flying,
       squareBunt,

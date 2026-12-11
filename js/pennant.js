@@ -291,7 +291,7 @@
         <div class="note2">${esc(Parks.name(Parks.ofTeam(g.h)))}</div>
         <div class="vs"><div class="tpick me">${logo(S.my)}<b>${esc(TB[S.my].short)}</b><small>先発 ${esc(sp ? sp.name : "-")}</small></div><span class="vsT">VS</span>
           <div class="tpick">${logo(vs)}<b>${esc(TB[vs].short)}</b><small>先発 ${esc(osp ? osp.name : "-")}</small></div></div>
-        <button class="mbtn" id="pPlay">試合をする</button>
+        ${S.susp && S.susp.di === S.di ? `<button class="mbtn" id="pResume">中断した試合を再開</button>` : `<button class="mbtn" id="pPlay">試合をする</button>`}
         <div class="grid2"><button class="mbtn sub" id="pSim">結果だけ見る</button><button class="mbtn sub" id="pSp">先発・オーダー</button></div></div>`;
     }
     const lg = TB[S.my].league, st = standings(lg).slice(0, 6);
@@ -299,6 +299,7 @@
     h += `<div class="card"><h4>お知らせ</h4>${S.news.slice(0, 5).map(n => `<div class="note2" style="font-size:13px">${esc(n)}</div>`).join("") || `<div class="note2">まだありません</div>`}</div>`;
     body.innerHTML = h;
     if ($("#pPlay")) $("#pPlay").onclick = () => { click(); playMine(); };
+    if ($("#pResume")) $("#pResume").onclick = () => { click(); playMine(true); };
     if ($("#pSim")) $("#pSim").onclick = () => { click(); simDayUI(); };
     if ($("#pSp")) $("#pSp").onclick = () => { click(); tab = "team"; render(); };
     if ($("#pSkip")) $("#pSkip").onclick = () => { click(); simDayUI(); };
@@ -309,12 +310,14 @@
   }
   function busy(text) { const b = $("#pBody"); if (b) b.innerHTML = `<div class="card"><div style="text-align:center;padding:20px">${esc(text)}</div></div>`; }
   function simDayUI() {
+    if (S.susp && S.susp.di === S.di) { if (!confirm("中断した試合を捨てて、結果だけ見ますか？")) return; delete S.susp; }
     busy("試合中…");
     setTimeout(() => { playDay(null); render(); }, 30);
   }
   // 自分で試合をする
-  function playMine() {
+  function playMine(resume) {
     const { d, g } = nextGame();
+    if (resume && !(S.susp && S.susp.di === S.di)) resume = false;
     const home = gameTeam(g.h), away = gameTeam(g.a), userSide = g.h === S.my ? 1 : 0;
     const myT = userSide ? home : away;
     const lineups = [null, null], starters = [null, null];
@@ -323,9 +326,13 @@
     const park = Parks.forGame(pk, { roofOpen: Parks.roofOpen(pk, d.day) });
     const no = S.days.slice(0, S.di).filter(x => x.games.some(y => y.h === S.my || y.a === S.my)).length + 1;
     let doneG = null;
+    const R = resume ? S.susp.g : null;
     GameUI.startGame({
-      away, home, userSide, park, isDay: d.day, innings: 9, lineups, starters, fatigue: S.fat, label: `第${no}戦 ${label(d.date)}`, level: S.level,
-      onEnd: G => { doneG = G; },
+      away: R ? R.teams[0] : away, home: R ? R.teams[1] : home, userSide, park: R ? R.f.park : park, isDay: d.day, innings: 9, lineups, starters, fatigue: S.fat, label: `第${no}戦 ${label(d.date)}`, level: S.level,
+      resume: R,
+      season: p => p.type === "pitcher" ? S.pit[p.id] : S.bat[p.id],
+      onSuspend: (json, quit) => { S.susp = { di: S.di, g: json }; save(); },
+      onEnd: G => { doneG = G; delete S.susp; },
       onLeave: () => {
         ensureScreen(); GameUI.show("pen");
         if (doneG) { busy("ほかの試合の結果を集計中…"); setTimeout(() => { playDay(doneG); tab = "top"; render(); }, 30); }

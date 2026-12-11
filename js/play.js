@@ -128,7 +128,7 @@
       const field = p.field != null ? p.field : 50, ctch = p.catch != null ? p.catch : 50;
       const arm = p.arm != null ? p.arm : (k === "P" ? 55 : 50), speed = p.speed != null ? p.speed : 45;
       const thr = p.thr != null ? p.thr : 55;   // スローイング（送球の正確さ）
-      let pos = POS[k].slice();
+      let pos = (inp.posOv && inp.posOv[k] ? inp.posOv[k] : POS[k]).slice();
       if (bunt && k === "1B") pos = [17, 19.5];
       if (bunt && k === "3B") pos = [-17, 19.5];
       F[k] = {
