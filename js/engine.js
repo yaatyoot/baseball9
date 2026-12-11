@@ -19,7 +19,7 @@
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   // 打球の強さと角度の係数（NPBの成績に合うよう調整）
-  const K = { ctl0: 0.1, ctlK: 0.004, missSd: 1.0, laBase: 13, laK: 33, ev0: 120, evQ: 50, evP: 0.35, evMiss: 16, sbMin: 40, sbRate: 0.3, calmK: 0.85, visitMax: 3 };
+  const K = { pcZ: 0.865, pcO: 0.565, pcV: 0.0045, pcB: 0.022, sw0: 0.605, ctl0: 0.1, ctlK: 0.004, missSd: 1.0, laBase: 13, laK: 33, ev0: 120, evQ: 50, evP: 0.38, evMiss: 16, sbMin: 40, sbRate: 0.3, calmK: 0.85, visitMax: 3 };
 
   // ---- 球種 ----
   // dx,dy: 変化の向き（右投手・捕手視点。左投手は dx を反転）。spd: ストレートとの球速差
@@ -449,12 +449,12 @@
         }
       } else {
         const velo = pt.speed;
-        let pc = (inZ ? 0.82 : 0.52) + (b.meet - 50) * 0.0042 - (velo - 140) * 0.0045 - pt.brk * 0.022 + (p.type ? 0 : 0);
+        let pc = (inZ ? K.pcZ : K.pcO) + (b.meet - 50) * 0.0042 - (velo - 140) * K.pcV - pt.brk * K.pcB;
         pc -= (Math.hypot(pt.x, pt.y) > 1.6 ? 0.15 : 0);
         contact = R.rand() < clamp(pc, 0.35, 0.97);
         if (contact) {
           if (R.rand() < (inZ ? 0.45 : 0.55)) res.call = "foul";
-          sweet = clamp(0.55 + R.n() * 0.28 + (b.meet - 50) * 0.004 - (p.control - 50) * 0.0015 - pt.brk * 0.015 - (inZ ? 0 : 0.15), 0, 1.15);
+          sweet = clamp(K.sw0 + R.n() * 0.28 + (b.meet - 50) * 0.004 - (p.control - 50) * 0.0015 - pt.brk * 0.015 - (inZ ? 0 : 0.15), 0, 1.15);
           la = 0; spray = R.n() * 0.6;
         }
       }
