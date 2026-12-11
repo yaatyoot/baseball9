@@ -4664,7 +4664,7 @@ window.TEAMS = [
     "form": {
      "bat": "kick",
      "pitch": null,
-     "src": "既定"
+     "src": "推定"
     },
     "en": "MANNAMI"
    },
@@ -4711,7 +4711,7 @@ window.TEAMS = [
     "form": {
      "bat": "kick",
      "pitch": null,
-     "src": "既定"
+     "src": "推定"
     },
     "en": "REYES"
    },
@@ -4764,8 +4764,8 @@ window.TEAMS = [
     "rec": 42,
     "form": {
      "bat": "kick",
-     "pitch": "over",
-     "src": "既定"
+     "pitch": "tq",
+     "src": "推定"
     },
     "en": "KATOH"
    },
@@ -4819,7 +4819,7 @@ window.TEAMS = [
     "form": {
      "bat": "kick",
      "pitch": "over",
-     "src": "既定"
+     "src": "推定"
     },
     "en": "KITAYAMA"
    },
@@ -4873,7 +4873,7 @@ window.TEAMS = [
     "form": {
      "bat": "kick",
      "pitch": "over",
-     "src": "既定"
+     "src": "推定"
     },
     "en": "TATSU"
    },
@@ -5177,7 +5177,7 @@ window.TEAMS = [
     "form": {
      "bat": "kick",
      "pitch": "over",
-     "src": "既定"
+     "src": "推定"
     },
     "en": "YANAGAWA"
    },
@@ -8477,8 +8477,8 @@ window.TEAMS = [
     "rec": 57,
     "form": {
      "bat": "kick",
-     "pitch": "over",
-     "src": "既定"
+     "pitch": "tq",
+     "src": "推定"
     },
     "en": "SUMIDA"
    },
@@ -8835,8 +8835,8 @@ window.TEAMS = [
     "rec": 57,
     "form": {
      "bat": "kick",
-     "pitch": "over",
-     "src": "既定"
+     "pitch": "tq",
+     "src": "推定"
     },
     "en": "TAIRA"
    },
@@ -9037,9 +9037,10 @@ window.TEAMS = [
      "OF": 75
     },
     "form": {
-     "bat": "kick",
+     "bat": "slide",
      "pitch": null,
-     "src": "既定"
+     "src": "確認",
+     "note": "2024年からノーステップ打法（ABEMA TIMES）"
     },
     "en": "FUJIWARA"
    },
@@ -9812,7 +9813,7 @@ window.TEAMS = [
     "form": {
      "bat": "kick",
      "pitch": null,
-     "src": "既定"
+     "src": "推定"
     },
     "en": "YAMAGUCHI"
    },
@@ -12042,8 +12043,8 @@ window.TEAMS = [
     "rec": 56,
     "form": {
      "bat": "kick",
-     "pitch": "over",
-     "src": "既定"
+     "pitch": "tq",
+     "src": "推定"
     },
     "en": "TOGO"
    },
@@ -12606,7 +12607,7 @@ window.TEAMS = [
     "form": {
      "bat": "kick",
      "pitch": null,
-     "src": "既定"
+     "src": "推定"
     },
     "en": "MORISHITA"
    },
@@ -12700,7 +12701,7 @@ window.TEAMS = [
     "form": {
      "bat": "kick",
      "pitch": null,
-     "src": "既定"
+     "src": "推定"
     },
     "en": "OHYAMA"
    },
@@ -12890,9 +12891,10 @@ window.TEAMS = [
      "OF": 34
     },
     "form": {
-     "bat": "kick",
+     "bat": "slide",
      "pitch": null,
-     "src": "既定"
+     "src": "確認",
+     "note": "すり足打法（東京スポーツ）"
     },
     "en": "SATO"
    },
@@ -13772,8 +13774,8 @@ window.TEAMS = [
     "rec": 53,
     "form": {
      "bat": "kick",
-     "pitch": "over",
-     "src": "既定"
+     "pitch": "tq",
+     "src": "推定"
     },
     "en": "TAKAHASHI"
    },
@@ -13827,7 +13829,7 @@ window.TEAMS = [
     "form": {
      "bat": "kick",
      "pitch": "over",
-     "src": "既定"
+     "src": "推定"
     },
     "en": "SAIKI"
    },
@@ -13881,7 +13883,7 @@ window.TEAMS = [
     "form": {
      "bat": "kick",
      "pitch": "over",
-     "src": "既定"
+     "src": "推定"
     },
     "en": "MURAKAMI"
    },
@@ -14342,7 +14344,7 @@ window.TEAMS = [
     "form": {
      "bat": "kick",
      "pitch": null,
-     "src": "既定"
+     "src": "推定"
     },
     "en": "MAKI"
    },
@@ -15451,8 +15453,8 @@ window.TEAMS = [
     "rec": 53,
     "form": {
      "bat": "kick",
-     "pitch": "over",
-     "src": "既定"
+     "pitch": "tq",
+     "src": "推定"
     },
     "en": "AZUMA"
    },
@@ -15501,8 +15503,8 @@ window.TEAMS = [
     "rec": 64,
     "form": {
      "bat": "kick",
-     "pitch": "over",
-     "src": "既定"
+     "pitch": "tq",
+     "src": "推定"
     },
     "en": "ISE"
    },
@@ -16849,7 +16851,7 @@ window.TEAMS = [
     "form": {
      "bat": "kick",
      "pitch": null,
-     "src": "既定"
+     "src": "推定"
     },
     "en": "HOSOKAWA"
    },
@@ -17459,7 +17461,7 @@ window.TEAMS = [
     "form": {
      "bat": "kick",
      "pitch": "over",
-     "src": "既定"
+     "src": "推定"
     },
     "en": "H.TAKAHASHI"
    },
@@ -17771,7 +17773,7 @@ window.TEAMS = [
     "form": {
      "bat": "kick",
      "pitch": "over",
-     "src": "既定"
+     "src": "推定"
     },
     "en": "MATSUYAMA"
    },
