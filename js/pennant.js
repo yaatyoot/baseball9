@@ -108,12 +108,14 @@
     const pa = TEAMS.filter(t => t.league === "パ").map(t => t.key), se = TEAMS.filter(t => t.league === "セ").map(t => t.key);
     const year = 2027;
     S = { v: 1, year, my, level, slot, created: Date.now(), leagues: { "パ": pa, "セ": se }, otherTeams: {},
-      days: buildSchedule(year, pa, se), di: 0, rec: {}, bat: {}, pit: {}, fat: {}, rost: {}, pmods: {}, order: null, sp: null, news: [], phase: "season", log: [] };
+      days: buildSchedule(year, pa, se), di: 0, rec: {}, bat: {}, pit: {}, fat: {}, rost: {}, pmods: {}, order: null, sp: null, news: [], phase: "season", log: [],
+      xp: {}, focus: {}, autoUse: {}, grade: {}, team: { xp: 0, funds: 0 }, boost: { team: 0, p: {} }, daily: null, goals: null, allstar: null, post: null, titles: null };
     TEAMS.forEach(t => { S.rec[t.key] = { w: 0, l: 0, t: 0, rs: 0, ra: 0 }; });
     buildPL();
     TEAMS.forEach(t => { const ids = t.players.map(p => p.id); S.rost[t.key] = { ids, ni: autoFarm(ids) }; });
     SLOT = slot;
     S.news.unshift(`${year}年シーズン開幕！ ${TB[my].name}の監督に就任しました`);
+    springCamp();
     save();
   }
   function save() {
@@ -121,7 +123,94 @@
     if (!store.set("b9.slot" + SLOT, S)) alert("保存できませんでした（端末の空き容量を確認してください）");
     store.set("b9.lastSlot", SLOT);
   }
-  function load(slot) { const s = store.get("b9.slot" + slot, null); if (!s) return false; S = s; SLOT = slot; buildPL(); return true; }
+  function load(slot) {
+    const s = store.get("b9.slot" + slot, null); if (!s) return false; S = s; SLOT = slot;
+    // 古いセーブに足りない項目
+    Object.assign(S, Object.assign({ xp: {}, focus: {}, autoUse: {}, grade: {}, team: { xp: 0, funds: 0 }, boost: { team: 0, p: {} }, daily: null, goals: null, allstar: null, post: null, titles: null }, S));
+    buildPL(); return true;
+  }
+
+  // ================= 育成（経験点・練習方針・等級） =================
+  const ABF = ["meet", "power", "speed", "arm", "field", "catch", "throw", "rec", "traj", "velo", "control", "stamina", "pitches", "ovr", "age", "apt", "skills", "role", "pos"];
+  function setP(q) { PL[q.id] = q; const m = {}; ABF.forEach(k => { if (q[k] !== undefined) m[k] = q[k]; }); S.pmods[q.id] = m; }
+  const myGamesTotal = () => S.days.filter(x => x.games.some(y => y.h === S.my || y.a === S.my)).length || 21;
+  const XPF = () => 72 / myGamesTotal();
+  const gi = id => Math.max(S.grade[id] || 0, Growth.gradeIdx(P(id).ovr));
+  const focusOf = id => S.focus[id] || Growth.defaultFocus(P(id));
+  // 経験点を入れて、自動で使う選手は伸ばす能力に使う
+  function giveXp(map, why) {
+    let ups = 0;
+    for (const id in map) {
+      if (!P(id) || !rosterIds(S.my).includes(id)) continue;
+      let v = Math.round(map[id] * boostOf(id));
+      S.xp[id] = (S.xp[id] || 0) + v;
+      ups += spendAuto(id);
+    }
+    return ups;
+  }
+  function spendAuto(id) {
+    if (S.autoUse[id] === false) return 0;
+    const r = Growth.autoSpend(P(id), S.xp[id] || 0, focusOf(id), gi(id));
+    if (r.ups) { setP(r.p); S.xp[id] = r.xp; S.grade[id] = gi(id); }
+    return r.ups;
+  }
+  function boostOf(id) { const b = S.boost || {}; return (b.p && b.p[id] > 0 ? 1.5 : 1) * (b.team > 0 ? 1.3 : 1); }
+  function tickBoost() { const b = S.boost || (S.boost = { team: 0, p: {} }); if (b.team > 0) b.team--; for (const id in b.p) { if (--b.p[id] <= 0) delete b.p[id]; } }
+  function springCamp() {
+    const m = {}; rosterIds(S.my).forEach(id => { m[id] = 600; });
+    const save0 = S.boost; S.boost = { team: 0, p: {} }; giveXp(m); S.boost = save0 || { team: 0, p: {} };
+    S.news.unshift(`春季キャンプ：全選手に経験点600（練習方針で使われました）`);
+  }
+  // ---- ミッション ----
+  const DAILY = {
+    prog: [["g3", "3試合進める", 3, "games"], ["g5", "5試合進める", 5, "games"], ["allman", "1試合をすべて手動で遊ぶ", 1, "allman"]],
+    man: [["mpa", "手動で5打席", 5, "mpa"], ["mout", "手動で3イニング投げる", 9, "mouts"], ["mhit", "手動で安打3本", 3, "mhits"]],
+    res: [["th5", "チームで5安打", 5, "hits"], ["hr1", "本塁打1本", 1, "hr"], ["w1", "1勝する", 1, "win"], ["k5", "奪三振5つ", 5, "k"]],
+  };
+  const GOALS = { hr: "本塁打を打つ", sb: "盗塁成功", h10: "二桁安打", sho: "完封", noerr: "無失策", sp6: "先発が6回以上", pen0: "救援陣無失点", comeback: "逆転勝ち", walkoff: "サヨナラ勝ち", win3: "3点差以上で勝つ" };
+  const today = () => { const d = new Date(); return ymd(d); };
+  function daily() {
+    if (!S.daily || S.daily.date !== today()) {
+      const pick = a => a[Math.floor(Math.random() * a.length)];
+      S.daily = { date: today(), list: ["prog", "man", "res"].map(c => { const m = pick(DAILY[c]); return { id: m[0], t: m[1], goal: m[2], key: m[3], prog: 0, done: false }; }), all: false };
+    }
+    return S.daily;
+  }
+  function goalsFor(di) {
+    if (!S.goals || S.goals.di !== di) { const ks = Object.keys(GOALS).sort(() => Math.random() - 0.5).slice(0, 3); S.goals = { di, list: ks }; }
+    return S.goals.list;
+  }
+  function reward(xp, funds, why) { S.team.xp += xp; S.team.funds += funds || 0; S.news.unshift(`${why}：経験点${xp.toLocaleString()}${funds ? "・資金" + funds.toLocaleString() : ""}`); }
+  // 自分の試合が終わったら：経験点、デイリー、試合内の達成目標
+  function afterMyGame(G, dec, goalsDi) {
+    const side = G.side[0].team.key === S.my ? 0 : 1, me = G.side[side], op = G.side[1 - side];
+    const F = XPF();
+    const farm = S.rost[S.my].ni;
+    const xp = Growth.gameXp(G, side, farm, F), pb = Growth.pitchBonus(G, side, dec || {}, F);
+    for (const id in pb) xp[id] = (xp[id] || 0) + pb[id];
+    const ups = giveXp(xp);
+    tickBoost();
+    if (ups) S.news.unshift(`練習と試合で能力が合計${ups}上がりました`);
+    // 自分の試合の数字
+    let hr = 0, sb = 0, k = 0;
+    for (const p of me.team.players) { const s = G.stats.get(p.id); if (s) { hr += s.hr; sb += s.sb; } const q = G.pitchStats.get(p.id); if (q) k += q.k || 0; }
+    const won = G.winner === side, M = G._man || { pa: 0, hits: 0, outs: 0, any: false, allManual: false };
+    // デイリー
+    const D = daily();
+    const inc = { games: 1, allman: M.any && M.allManual ? 1 : 0, mpa: M.pa, mouts: M.outs, mhits: M.hits, hits: me.hits, hr, win: won ? 1 : 0, k };
+    for (const m of D.list) { if (m.done) continue; m.prog = Math.min(m.goal, m.prog + (inc[m.key] || 0)); if (m.prog >= m.goal) { m.done = true; reward(100, 500, `デイリー達成「${m.t}」`); } }
+    if (!D.all && D.list.every(m => m.done)) { D.all = true; reward(300, 0, "デイリー3つすべて達成"); }
+    // 試合内の達成目標（一度でも手動で操作した試合だけ）
+    if (goalsDi != null && M.any) {
+      const pids = Array.from(G.pitchStats.keys()).filter(id => me.team.players.some(p => p.id === id));
+      const st = pids[0] && G.pitchStats.get(pids[0]);
+      const pen = pids.slice(1).reduce((s, id) => s + G.pitchStats.get(id).r, 0);
+      const ls = s => s.lineScore.map(x => x === "X" ? 0 : x);
+      let behind = false; { let a = 0, b = 0; const A = ls(G.side[0]), H = ls(G.side[1]); for (let i = 0; i < Math.max(A.length, H.length); i++) { a += A[i] || 0; if ((side === 0 ? a : b) < (side === 0 ? b : a)) behind = true; b += H[i] || 0; if ((side === 0 ? a : b) < (side === 0 ? b : a)) behind = true; } }
+      const ok = { hr: hr > 0, sb: sb > 0, h10: me.hits >= 10, sho: won && op.runs === 0, noerr: me.errors === 0, sp6: st && st.outs >= 18, pen0: pids.length > 1 && pen === 0, comeback: won && behind, walkoff: won && side === 1 && G.log.some(l => /サヨナラ/.test(l.text)), win3: won && me.runs - op.runs >= 3 };
+      for (const g of goalsFor(goalsDi)) if (ok[g]) reward(30, 200, `達成目標「${GOALS[g]}」`);
+    }
+  }
 
   // ================= 試合の結果を記録 =================
   const fatRate = p => (p.type === "pitcher" ? 7 : 9) + (p.rec != null ? p.rec : 50) * 0.1;   // 1試合ごとに戻る量（先発は中5試合くらいで回復）
@@ -130,8 +219,13 @@
     const ra = S.rec[a.team.key], rh = S.rec[h.team.key];
     ra.rs += a.runs; ra.ra += h.runs; rh.rs += h.runs; rh.ra += a.runs;
     if (G.winner === 0) { ra.w++; rh.l++; } else if (G.winner === 1) { rh.w++; ra.l++; } else { ra.t++; rh.t++; }
-    // 疲れ：その球団の全員が少し回復してから、出た選手に疲れがたまる
+    applyFatigue(G);
+    return recordStats(G);
+  }
+  // 疲れ：その球団の全員が少し回復してから、出た選手に疲れがたまる
+  function applyFatigue(G) {
     for (const sd of G.side) {
+      if (!S.rost[sd.team.key]) continue;
       for (const id of rosterIds(sd.team.key)) { const f = S.fat[id]; if (f) { const g = f - fatRate(P(id)); if (g > 0.5) S.fat[id] = Math.round(g * 10) / 10; else delete S.fat[id]; } }
       for (const id of sd.used) {
         const p = P(id); if (!p) continue;
@@ -139,6 +233,9 @@
         else { const isC = sd.order.some(o => o.player.id === id && o.pos === "C"); S.fat[id] = Math.min(100, (S.fat[id] || 0) + (isC ? 20 : 14)); }
       }
     }
+  }
+  function recordStats(G) {
+    const [a, h] = G.side;
     // 打撃成績
     for (const sd of G.side) for (const id of sd.used) {
       const p = P(id); if (!p) continue;
@@ -205,8 +302,10 @@
     const day = S.days[S.di];
     for (const g of day.games) {
       if (g.res) continue;
-      const G = (userG && (g.h === S.my || g.a === S.my)) ? userG : simGame(g, day);
+      const mine = g.h === S.my || g.a === S.my;
+      const G = (userG && mine) ? userG : simGame(g, day);
       g.res = record(G, day);
+      if (mine) afterMyGame(G, g.res.dec, S.di);
     }
     const mg = day.games.find(g => g.h === S.my || g.a === S.my);
     if (mg) {
@@ -216,9 +315,144 @@
     S.news = S.news.slice(0, 30);
     S.sp = null;   // 次の試合の先発はまた疲れの残っていない投手から
     S.di++;
-    if (S.di >= S.days.length) { S.phase = "done"; S.news.unshift(`${S.year}年のレギュラーシーズンが終了しました`); }
+    // オールスター（7月17日）をはさむ
+    const nd = S.days[S.di];
+    if (!S.allstar && nd && nd.date > `${S.year}-07-17` && day.date < `${S.year}-07-17`) S.allstar = { pending: true };
+    if (S.di >= S.days.length) seasonEnd();
     save();
   }
+
+  // ================= 個人タイトル・シーズン目標・ポストシーズン =================
+  const obp = b => (b.ab + b.bb) ? (b.h + b.bb) / (b.ab + b.bb) : 0;
+  function seasonEnd() {
+    S.news.unshift(`${S.year}年のレギュラーシーズンが終了しました`);
+    // 個人タイトル（両リーグ）
+    const T = S.titles = { "パ": {}, "セ": {} };
+    for (const lg of ["パ", "セ"]) {
+      const inLg = id => { const k = teamOf(id); return k && S.leagues[lg].includes(k); };
+      const bats = Object.entries(S.bat).filter(([id]) => inLg(id) && P(id).type === "batter").map(([id, b]) => ({ id, b, k: teamOf(id) }));
+      const pits = Object.entries(S.pit).filter(([id]) => inLg(id)).map(([id, s]) => ({ id, s, k: teamOf(id) }));
+      const qB = x => x.b.pa >= teamGames(x.k) * 2.5, qP = x => x.s.outs >= teamGames(x.k) * 0.8 * 3;
+      const best = (arr, f, low) => { const a = arr.slice().sort((x, y) => low ? f(x) - f(y) : f(y) - f(x)); return a[0] && f(a[0]) > (low ? -1 : 0) ? a[0] : null; };
+      const set = (name, x, v) => { if (x) T[lg][name] = { id: x.id, k: x.k, v }; };
+      let x;
+      x = best(bats.filter(qB), y => avg(y.b)); set("首位打者", x, x && f3(avg(x.b)));
+      x = best(bats, y => y.b.hr); set("本塁打王", x, x && x.b.hr + "本");
+      x = best(bats, y => y.b.rbi); set("打点王", x, x && x.b.rbi + "打点");
+      x = best(bats, y => y.b.sb); set("盗塁王", x, x && x.b.sb + "盗塁");
+      x = best(bats.filter(qB), y => obp(y.b)); set("最高出塁率", x, x && f3(obp(x.b)));
+      x = best(pits, y => y.s.w); set("最多勝", x, x && x.s.w + "勝");
+      x = best(pits.filter(qP), y => era(y.s), true); set("最優秀防御率", x, x && era(x.s).toFixed(2));
+      x = best(pits, y => y.s.k); set("最多奪三振", x, x && x.s.k + "奪三振");
+      x = best(pits, y => y.s.sv); set("最多セーブ", x, x && x.s.sv + "S");
+    }
+    // 自分の球団の選手のタイトル：本人に経験点600、チームに経験点3,000＋資金5,000
+    const lg = TB[S.my].league;
+    for (const [name, t] of Object.entries(S.titles[lg])) if (t.k === S.my) { giveXp({ [t.id]: 600 / (boostOf(t.id) || 1) }); reward(3000, 5000, `${P(t.id).name}が${name}`); }
+    // シーズン目標：順位
+    const rank = standings(lg).findIndex(r => r.k === S.my) + 1;
+    if (rank === 1) { reward(5000, 20000, "リーグ優勝"); S.news.unshift(`${TB[S.my].name}、${lg}・リーグ優勝！`); }
+    if (rank <= 3) reward(2000, 10000, "Aクラス入り");
+    // ポストシーズン：クライマックスシリーズ（両リーグ）
+    S.phase = "post";
+    S.post = { stage: "cs1", day: 0, series: ["パ", "セ"].map(l => { const st = standings(l); return mkSeries("cs1", l, st[1].k, st[2].k); }), champ: {} };
+  }
+  // need：勝ち抜けに必要な勝ち数、maxG：最大試合数、adv：上位に与える1勝
+  function mkSeries(stage, lg, hi, lo) {
+    const def = { cs1: [2, 3, 0], csf: [4, 6, 1], js: [2, 5, 0] }[stage];
+    return { stage, lg, hi, lo, need: def[0], maxG: def[1], w: [def[2], 0], t: 0, g: 0, games: [], done: false, winner: null };
+  }
+  const STAGE_NAME = { cs1: "CSファーストステージ", csf: "CSファイナルステージ", js: "日本シリーズ" };
+  const STAGE_DATE = { cs1: [10, 9], csf: [10, 14], js: [10, 23] };
+  function postDate() { const [m, d] = STAGE_DATE[S.post.stage]; return ymd(new Date(S.year, m - 1, d + S.post.day)); }
+  function seriesHome(sr) { return sr.stage === "js" ? (sr.g % 2 === 0 ? sr.hi : sr.lo) : sr.hi; }
+  function checkSeries(sr) {
+    const rem = sr.maxG - sr.g;
+    if (sr.w[0] >= sr.need) sr.winner = sr.hi;
+    else if (sr.w[1] >= sr.need) sr.winner = sr.lo;
+    else if (rem <= 0) sr.winner = sr.w[0] >= sr.w[1] ? sr.hi : sr.lo;   // 引き分けが多いときは上位
+    else if (sr.w[1] + rem < sr.need && sr.w[1] + rem <= sr.w[0]) sr.winner = sr.hi;
+    if (sr.winner) sr.done = true;
+  }
+  function activeSeries() { return S.post ? S.post.series.filter(s => !s.done) : []; }
+  function myPostGame() { return activeSeries().find(s => s.hi === S.my || s.lo === S.my) || null; }
+  function postGameSetup(sr) {
+    const h = seriesHome(sr), a = h === sr.hi ? sr.lo : sr.hi;
+    return { h, a };
+  }
+  // ポストシーズンの1日（自分の試合は userG があればそれ）
+  function postDay(userG) {
+    const date = postDate(), dd = parseD(date);
+    const isDay = Schedule.isDayGame(dd) || S.post.stage === "js";
+    for (const sr of activeSeries()) {
+      const { h, a } = postGameSetup(sr);
+      const mine = h === S.my || a === S.my;
+      const G = userG && mine ? userG : simGame({ h, a }, { day: isDay, date });
+      applyFatigue(G);
+      if (mine) afterMyGame(G, {}, null);
+      sr.g++;
+      const hiSide = G.side[0].team.key === sr.hi ? 0 : 1;
+      if (G.winner === -1) sr.t++; else if (G.winner === hiSide) sr.w[0]++; else sr.w[1]++;
+      sr.games.push({ h, a, rh: G.side[1].runs, ra: G.side[0].runs });
+      checkSeries(sr);
+      if (mine) { const me = G.side[0].team.key === S.my ? G.side[0] : G.side[1], op = G.side[0].team.key === S.my ? G.side[1] : G.side[0];
+        S.news.unshift(`${STAGE_NAME[sr.stage]} 第${sr.g}戦 vs ${TB[op.team.key].short} ${me.runs}-${op.runs}`); }
+      if (sr.done) S.news.unshift(`${STAGE_NAME[sr.stage]}${sr.stage === "js" ? "" : "（" + sr.lg + "）"}：${TB[sr.winner].short}の勝ち抜け（${sr.w[0]}勝${sr.w[1]}敗${sr.t ? sr.t + "分" : ""}${sr.stage === "csf" ? "・アドバンテージ含む" : ""}）`);
+    }
+    S.post.day++;
+    S.sp = null;
+    if (!activeSeries().length) nextStage();
+    save();
+  }
+  function nextStage() {
+    const P2 = S.post;
+    if (P2.stage === "cs1") {
+      P2.stage = "csf"; P2.day = 0;
+      P2.series = ["パ", "セ"].map(l => { const st = standings(l), w = P2.series.find(s => s.lg === l).winner; return mkSeries("csf", l, st[0].k, w); });
+    } else if (P2.stage === "csf") {
+      const pa = P2.series.find(s => s.lg === "パ").winner, se = P2.series.find(s => s.lg === "セ").winner;
+      P2.champ = { "パ": pa, "セ": se };
+      if (pa === S.my || se === S.my) reward(10000, 0, "CS突破");
+      const pct = k => { const r = S.rec[k]; return (r.w + r.l) ? r.w / (r.w + r.l) : 0.5; };
+      const hi = pct(pa) >= pct(se) ? pa : se, lo = hi === pa ? se : pa;
+      P2.stage = "js"; P2.day = 0; P2.series = [mkSeries("js", "", hi, lo)];
+    } else if (P2.stage === "js") {
+      P2.stage = "done"; P2.jsWinner = P2.series[0].winner;
+      S.news.unshift(`${S.year}年の日本一は${TB[P2.jsWinner].name}！`);
+      S.phase = "off";
+    }
+  }
+
+  // ================= オールスター =================
+  // 両リーグの選抜：成績と総合力で、守備位置ごとに選ぶ（28人）
+  function allStarTeam(lg) {
+    const keys = S.leagues[lg];
+    const all = keys.flatMap(k => rosterIds(k).map(P));
+    const bScore = p => { const b = S.bat[p.id]; const g = b && b.pa >= 10 ? (avg(b) - 0.25) * 150 + b.hr * 1.5 + b.sb * 0.5 : 0; return p.ovr + g; };
+    const pScore = p => { const s = S.pit[p.id]; const g = s && s.outs >= 9 ? s.w * 2 + s.sv * 1.5 - (era(s) - 3.5) * 4 : 0; return p.ovr + g; };
+    const bats = all.filter(p => p.type === "batter").sort((a, b) => bScore(b) - bScore(a));
+    const pits = all.filter(p => p.type === "pitcher").sort((a, b) => pScore(b) - pScore(a));
+    const pick = new Set();
+    for (const pos of ["C", "C", "1B", "2B", "3B", "SS", "OF", "OF", "OF", "OF"]) { const p = bats.find(x => !pick.has(x.id) && x.pos === pos); if (p) pick.add(p.id); }
+    for (const p of bats) { if (pick.size >= 16) break; pick.add(p.id); }
+    const ps = pits.filter(p => p.role === "先発").slice(0, 5).concat(pits.filter(p => p.role !== "先発").slice(0, 8)).slice(0, 12);
+    const key = lg === "パ" ? "allstar_pa" : "allstar_se";
+    return { key, name: lg === "パ" ? "パ・リーグ選抜" : "セ・リーグ選抜", short: lg === "パ" ? "パ選抜" : "セ選抜", color: lg === "パ" ? "#0b3d91" : "#c62828", color2: "#ffffff", league: lg,
+      players: bats.filter(p => pick.has(p.id)).concat(ps).map(p => Object.assign({}, p)) };
+  }
+  function allStarGame(userG) {
+    let G = userG;
+    if (!G) {
+      const home = allStarTeam(S.year % 2 ? "パ" : "セ"), away = allStarTeam(S.year % 2 ? "セ" : "パ");
+      G = new E.Game({ away, home, park: allStarPark(), cpuSides: [0, 1], level: 3 });
+      let n = 0; while (!G.over && n++ < 8000) G.autoPitch();
+    }
+    const a = G.side[0], h = G.side[1];
+    S.allstar = { done: true, res: `${a.team.short} ${a.runs}-${h.runs} ${h.team.short}` };
+    S.news.unshift(`オールスターゲーム：${S.allstar.res}`);
+    save();
+  }
+  function allStarPark() { const lg = S.year % 2 ? "パ" : "セ", top = standings(lg)[0].k; return Parks.forGame(Parks.ofTeam(top), { isDay: false, month: 7 }); }
 
   // ================= 順位・成績 =================
   function standings(lg) {
@@ -273,11 +507,33 @@
   }
   const logo = k => A().logo(TB[k] || S.otherTeams[k]);
   function renderTop() {
-    const ng = nextGame(), body = $("#pBody");
+    const ng = S.phase === "season" ? nextGame() : null, body = $("#pBody");
     let h = "";
-    if (S.phase === "done" || !ng) {
-      h += `<div class="card"><h4>シーズン終了</h4><div style="font-size:18px;font-weight:800">${S.year}年のレギュラーシーズンが終わりました</div>
-        <div class="note2">オールスター・クライマックスシリーズ・日本シリーズ、次の年へ進む機能は、あとの段階で作ります</div></div>`;
+    const myKey = suspKey();
+    const playBtns = `${S.susp && S.susp.key === myKey ? `<button class="mbtn" id="pResume">中断した試合を再開</button>` : `<button class="mbtn" id="pPlay">試合をする</button>`}
+        <div class="grid2"><button class="mbtn sub" id="pSim">結果だけ見る</button><button class="mbtn sub" id="pSp">先発・オーダー</button></div>`;
+    if (S.allstar && S.allstar.pending && !S.allstar.done) {
+      const lg = TB[S.my].league;
+      h += `<div class="card"><h4>オールスターゲーム　${S.year}年7月17日（土）</h4>
+        <div class="note2">両リーグの選抜チームが成績で自動に選ばれます。あなたは${lg}・リーグ選抜を操作します（成績には入りません）</div>
+        <div class="vs"><div class="tpick me"><b>${lg}・リーグ</b><small>選抜</small></div><span class="vsT">VS</span><div class="tpick"><b>${lg === "パ" ? "セ" : "パ"}・リーグ</b><small>選抜</small></div></div>
+        ${S.susp && S.susp.key === myKey ? `<button class="mbtn" id="pResume">中断した試合を再開</button>` : `<button class="mbtn" id="pAsPlay">試合をする</button>`}<button class="mbtn sub" id="pAsSim">結果だけ見る</button></div>`;
+    } else if (S.phase === "post") {
+      const P2 = S.post, my = myPostGame();
+      const srTxt = sr => `<div class="row"><span>${sr.stage === "js" ? "" : sr.lg + "・"}${esc(TB[sr.hi].short)} 対 ${esc(TB[sr.lo].short)}</span><span class="v">${sr.w[0]}勝${sr.w[1]}敗${sr.t ? sr.t + "分" : ""}${sr.done ? "　" + esc(TB[sr.winner].short) + "勝ち抜け" : ""}</span></div>`;
+      h += `<div class="card"><h4>${STAGE_NAME[P2.stage]}　${label(postDate())}</h4>${P2.series.map(srTxt).join("")}
+        <div class="note2">${P2.stage === "cs1" ? "2位対3位の3戦2勝制。引き分けが多いと2位が勝ち抜け" : P2.stage === "csf" ? "1位に1勝のアドバンテージ。6戦で先に4勝" : "3戦2勝制（引き分けがあれば最大5試合）"}</div>`;
+      if (my) {
+        const { h: hk, a: ak } = postGameSetup(my), vs = hk === S.my ? ak : hk;
+        h += `<div class="vs"><div class="tpick me">${logo(S.my)}<b>${esc(TB[S.my].short)}</b><small>先発 ${esc((mySp(gameTeam(S.my)) || {}).name || "-")}</small></div><span class="vsT">VS</span><div class="tpick">${logo(vs)}<b>${esc(TB[vs].short)}</b><small>${hk === S.my ? "ホーム" : "ビジター"}</small></div></div>${playBtns}`;
+      } else h += `<button class="mbtn" id="pSim">次の試合へ（結果だけ見る）</button>`;
+      h += `</div>`;
+    } else if (S.phase === "off" || !ng) {
+      const P2 = S.post || {};
+      h += `<div class="card"><h4>${S.year}年シーズン終了</h4><div style="font-size:18px;font-weight:800">${P2.jsWinner ? "日本一：" + esc(TB[P2.jsWinner].name) : "シーズンが終わりました"}</div>
+        ${P2.champ ? `<div class="note2">日本シリーズ出場：${esc(TB[P2.champ["パ"]].short)}（パ）・${esc(TB[P2.champ["セ"]].short)}（セ）</div>` : ""}
+        <div class="note2">次の年へ進む（加齢・引退・ドラフト）機能は、次の段階で作ります</div></div>`;
+      if (S.titles) h += titlesCard(TB[S.my].league);
     } else if (!ng.g) {
       h += `<div class="card"><h4>次の日程</h4><div>${label(ng.d.date)}　試合なし</div><button class="mbtn" id="pSkip">次の日へ</button></div>`;
     } else {
@@ -291,9 +547,10 @@
         <div class="note2">${esc(Parks.name(Parks.ofTeam(g.h)))}</div>
         <div class="vs"><div class="tpick me">${logo(S.my)}<b>${esc(TB[S.my].short)}</b><small>先発 ${esc(sp ? sp.name : "-")}</small></div><span class="vsT">VS</span>
           <div class="tpick">${logo(vs)}<b>${esc(TB[vs].short)}</b><small>先発 ${esc(osp ? osp.name : "-")}</small></div></div>
-        ${S.susp && S.susp.di === S.di ? `<button class="mbtn" id="pResume">中断した試合を再開</button>` : `<button class="mbtn" id="pPlay">試合をする</button>`}
-        <div class="grid2"><button class="mbtn sub" id="pSim">結果だけ見る</button><button class="mbtn sub" id="pSp">先発・オーダー</button></div></div>`;
+        ${playBtns}
+        <div class="note2">この試合の達成目標（手動で操作した試合だけ）：${goalsFor(S.di).map(g => GOALS[g]).join("・")}</div></div>`;
     }
+    { const D = daily(); h += `<div class="card"><h4>今日のミッション</h4>${D.list.map(m => `<div class="row"><span>${m.done ? "✅" : "⬜"} ${esc(m.t)}</span><span class="v">${m.prog}/${m.goal}</span></div>`).join("")}<div class="note2">1つ達成で経験点100・資金500、3つ全部で経験点300。チーム経験点 ${S.team.xp.toLocaleString()}・資金 ${S.team.funds.toLocaleString()}</div></div>`; }
     const lg = TB[S.my].league, st = standings(lg).slice(0, 6);
     h += `<div class="card"><div class="row"><h4>${lg}・リーグ順位</h4><button class="linkb" id="pStd">すべて見る</button></div>${stdTable(st)}</div>`;
     h += `<div class="card"><h4>お知らせ</h4>${S.news.slice(0, 5).map(n => `<div class="note2" style="font-size:13px">${esc(n)}</div>`).join("") || `<div class="note2">まだありません</div>`}</div>`;
@@ -301,6 +558,8 @@
     if ($("#pPlay")) $("#pPlay").onclick = () => { click(); playMine(); };
     if ($("#pResume")) $("#pResume").onclick = () => { click(); playMine(true); };
     if ($("#pSim")) $("#pSim").onclick = () => { click(); simDayUI(); };
+    if ($("#pAsPlay")) $("#pAsPlay").onclick = () => { click(); playMine(); };
+    if ($("#pAsSim")) $("#pAsSim").onclick = () => { click(); if (S.susp && S.susp.key === "allstar") delete S.susp; allStarGame(null); render(); };
     if ($("#pSp")) $("#pSp").onclick = () => { click(); tab = "team"; render(); };
     if ($("#pSkip")) $("#pSkip").onclick = () => { click(); simDayUI(); };
     $("#pStd").onclick = () => { click(); tab = "std"; stTab = "std"; subTab = lg; render(); };
@@ -310,36 +569,64 @@
   }
   function busy(text) { const b = $("#pBody"); if (b) b.innerHTML = `<div class="card"><div style="text-align:center;padding:20px">${esc(text)}</div></div>`; }
   function simDayUI() {
-    if (S.susp && S.susp.di === S.di) { if (!confirm("中断した試合を捨てて、結果だけ見ますか？")) return; delete S.susp; }
+    if (S.susp && S.susp.key === suspKey()) { if (!confirm("中断した試合を捨てて、結果だけ見ますか？")) return; delete S.susp; }
     busy("試合中…");
-    setTimeout(() => { playDay(null); render(); }, 30);
+    setTimeout(() => { if (S.phase === "post") postDay(null); else playDay(null); render(); }, 30);
   }
   // 自分で試合をする
+  // 今の自分の試合を表す鍵（途中保存の照合に使う）
+  function suspKey() {
+    if (S.allstar && S.allstar.pending && !S.allstar.done) return "allstar";
+    if (S.phase === "post" && S.post) return `post-${S.post.stage}-${S.post.day}`;
+    return "d" + S.di;
+  }
   function playMine(resume) {
-    const { d, g } = nextGame();
-    if (resume && !(S.susp && S.susp.di === S.di)) resume = false;
-    const home = gameTeam(g.h), away = gameTeam(g.a), userSide = g.h === S.my ? 1 : 0;
-    const myT = userSide ? home : away;
+    const key = suspKey();
+    if (resume && !(S.susp && S.susp.key === key)) resume = false;
+    let home, away, userSide, park, isDay, lbl, kind;
+    if (key === "allstar") {
+      kind = "allstar";
+      const myLg = TB[S.my].league, homeLg = S.year % 2 ? "パ" : "セ";
+      home = allStarTeam(homeLg); away = allStarTeam(homeLg === "パ" ? "セ" : "パ");
+      userSide = myLg === homeLg ? 1 : 0; park = allStarPark(); isDay = false; lbl = "オールスターゲーム";
+    } else if (S.phase === "post") {
+      kind = "post";
+      const sr = myPostGame(), { h, a } = postGameSetup(sr), dd = parseD(postDate());
+      home = gameTeam(h); away = gameTeam(a); userSide = h === S.my ? 1 : 0;
+      isDay = Schedule.isDayGame(dd) || sr.stage === "js";
+      const pk = Parks.ofTeam(h); park = Parks.forGame(pk, { roofOpen: Parks.roofOpen(pk, isDay), isDay, month: 10 });
+      lbl = `${STAGE_NAME[sr.stage]} 第${sr.g + 1}戦`;
+    } else {
+      kind = "season";
+      const { d, g } = nextGame();
+      home = gameTeam(g.h); away = gameTeam(g.a); userSide = g.h === S.my ? 1 : 0; isDay = d.day;
+      const pk = Parks.ofTeam(g.h);
+      park = Parks.forGame(pk, { roofOpen: Parks.roofOpen(pk, d.day), isDay: d.day, month: parseD(d.date).getMonth() + 1 });
+      const no = S.days.slice(0, S.di).filter(x => x.games.some(y => y.h === S.my || y.a === S.my)).length + 1;
+      lbl = `第${no}戦 ${label(d.date)}`;
+    }
     const lineups = [null, null], starters = [null, null];
-    lineups[userSide] = myLineup(myT); starters[userSide] = mySp(myT);
-    const pk = Parks.ofTeam(g.h);
-    const park = Parks.forGame(pk, { roofOpen: Parks.roofOpen(pk, d.day), isDay: d.day, month: parseD(d.date).getMonth() + 1 });
-    const no = S.days.slice(0, S.di).filter(x => x.games.some(y => y.h === S.my || y.a === S.my)).length + 1;
+    if (kind !== "allstar") { const myT = userSide ? home : away; lineups[userSide] = myLineup(myT); starters[userSide] = mySp(myT); }
     let doneG = null;
     const R = resume ? S.susp.g : null;
     GameUI.startGame({
-      away: R ? R.teams[0] : away, home: R ? R.teams[1] : home, userSide, park: R ? R.f.park : park, isDay: d.day, innings: 9, lineups, starters, fatigue: S.fat, label: `第${no}戦 ${label(d.date)}`, level: S.level,
-      resume: R,
+      away: R ? R.teams[0] : away, home: R ? R.teams[1] : home, userSide, park: R ? R.f.park : park, isDay, innings: 9, lineups, starters,
+      fatigue: kind === "allstar" ? {} : S.fat, label: lbl, level: S.level, resume: R,
       season: p => p.type === "pitcher" ? S.pit[p.id] : S.bat[p.id],
-      onSuspend: (json, quit) => { S.susp = { di: S.di, g: json }; save(); },
+      onSuspend: json => { S.susp = { key, g: json }; save(); },
       onEnd: G => { doneG = G; delete S.susp; },
       onLeave: () => {
         ensureScreen(); GameUI.show("pen");
-        if (doneG) { busy("ほかの試合の結果を集計中…"); setTimeout(() => { playDay(doneG); tab = "top"; render(); }, 30); }
-        else render();
+        if (!doneG) return render();
+        busy("ほかの試合の結果を集計中…");
+        setTimeout(() => { if (kind === "allstar") allStarGame(doneG); else if (kind === "post") postDay(doneG); else playDay(doneG); tab = "top"; render(); }, 30);
       },
       doneLabel: "ペナントへ",
     });
+  }
+  function titlesCard(lg) {
+    const T = S.titles && S.titles[lg]; if (!T) return "";
+    return `<div class="card"><h4>${lg}・リーグの個人タイトル</h4>${Object.entries(T).map(([n, t]) => `<div class="row"><span>${esc(n)}</span><span class="v ${t.k === S.my ? "win" : ""}">${esc(P(t.id).name)}（${esc(TB[t.k].short)}）${esc(t.v)}</span></div>`).join("")}</div>`;
   }
   function renderSched() {
     const h = S.days.map((d, i) => {
@@ -358,6 +645,7 @@
   function renderStd() {
     const seg = (id, opts, cur) => `<div class="mseg" id="${id}">${opts.map(([v, n]) => `<button data-v="${v}" class="${cur === v ? "sel" : ""}">${n}</button>`).join("")}</div>`;
     let h = seg("stT", [["std", "順位表"], ["bat", "打撃"], ["pit", "投手"]], stTab) + seg("stL", [["パ", "パ・リーグ"], ["セ", "セ・リーグ"]], subTab);
+    if (stTab === "std" && S.titles) h += titlesCard(subTab);
     if (stTab === "std") h += `<div class="card">${stdTable(standings(subTab))}<div class="note2">得点 ${standings(subTab).map(r => esc(TB[r.k].short) + r.rs).join("・")}</div></div>`;
     else {
       const L = leaders(subTab), nm = x => `${esc(P(x.id).name)}<small>（${esc(TB[x.k].short)}）</small>`;
@@ -376,7 +664,7 @@
   const fatTxt = id => { const f = S.fat[id] || 0; return f >= 45 ? `<b class="lose">疲れ${Math.round(f)}</b>` : f >= 20 ? `やや疲れ${Math.round(f)}` : ""; };
   function renderTeam() {
     const myT = gameTeam(S.my);
-    const seg = `<div class="mseg" id="tmT">${[["order", "オーダー"], ["roster", "1軍・2軍"], ["stats", "成績"]].map(([v, n]) => `<button data-v="${v}" class="${teamTab === v ? "sel" : ""}">${n}</button>`).join("")}</div>`;
+    const seg = `<div class="mseg" id="tmT">${[["order", "オーダー"], ["roster", "1軍・2軍"], ["train", "練習"], ["stats", "成績"]].map(([v, n]) => `<button data-v="${v}" class="${teamTab === v ? "sel" : ""}">${n}</button>`).join("")}</div>`;
     let h = seg;
     if (teamTab === "order") {
       const lu = myLineup(myT) || E.autoLineup(myT, false);
@@ -393,6 +681,13 @@
       h += `<div class="card"><h4>1軍 ${up.length} / 28人</h4>${up.sort(sortf).map(row).join("")}</div>
         <div class="card"><h4>2軍 ${dn.length}人</h4>${dn.sort(sortf).map(row).join("") || `<div class="note2">いません</div>`}</div>
         <div class="card"><div class="row"><span>保有</span><span class="v">${ids.length} / 36人</span></div></div>`;
+    } else if (teamTab === "train") {
+      const ids = rosterIds(S.my).slice().sort((a, b) => (P(a).type === P(b).type ? 0 : P(a).type === "pitcher" ? 1 : -1) || P(b).ovr - P(a).ovr);
+      h += `<div class="card"><div class="row"><h4>練習方針（伸ばす能力）</h4><span class="v">チーム経験点 ${S.team.xp.toLocaleString()}</span></div>
+        <div class="note2">試合や練習で入った経験点は、自動で「伸ばす能力」に使われます。自動をオフにすると貯まるだけになります（自分で能力や等級を買うため）。選手名を押すと詳しく見られます</div>
+        ${ids.map(id => { const q = P(id), f = focusOf(id), keys = Growth.keysOf(q); return `<div class="lrow"><button class="nm linkp" data-pd="${id}">${esc(q.name)}<small style="display:block;font-size:11px;color:rgba(255,255,255,.6)">${Growth.GRADES[gi(id)]}・総合${q.ovr}・経験点${(S.xp[id] || 0).toLocaleString()}</small></button>
+          <select data-fc="${id}" style="width:auto;padding:6px;font-size:13px">${keys.map(([k, n]) => `<option value="${k}" ${k === f ? "selected" : ""}>${esc(n)} ${Growth.valueOf(q, k)}</option>`).join("")}</select>
+          <button class="mv" data-au="${id}">${S.autoUse[id] === false ? "自動オフ" : "自動"}</button></div>`; }).join("")}</div>`;
     } else {
       const ids = rosterIds(S.my);
       const bs = ids.filter(id => S.bat[id] && P(id).type === "batter").sort((a, b) => S.bat[b].pa - S.bat[a].pa);
@@ -407,6 +702,8 @@
     $$("#pBody [data-slot]").forEach(b => b.onclick = () => editSlot(Number(b.dataset.slot)));
     $$("#pBody [data-mv]").forEach(b => b.onclick = () => moveFarm(b.dataset.mv));
     $$("#pBody [data-pd]").forEach(b => b.onclick = () => playerDetail(b.dataset.pd));
+    $$("#pBody [data-fc]").forEach(s => s.onchange = () => { S.focus[s.dataset.fc] = s.value; spendAuto(s.dataset.fc); save(); render(); });
+    $$("#pBody [data-au]").forEach(b => b.onclick = () => { const id = b.dataset.au; S.autoUse[id] = S.autoUse[id] === false; if (S.autoUse[id]) spendAuto(id); save(); render(); });
   }
   function moveFarm(id) {
     const r = S.rost[S.my];
@@ -455,10 +752,71 @@
     let st = "";
     if (b && p.type === "batter") st = `<div class="note2">今季：${b.g}試合 打率${f3(avg(b))} ${b.hr}本 ${b.rbi}打点 ${b.sb}盗塁</div>`;
     if (s) st = `<div class="note2">今季：${s.g}試合 ${s.w}勝${s.l}敗${s.sv}S 防御率${era(s).toFixed(2)} ${ip(s.outs)}回 ${s.k}奪三振</div>`;
-    A().sheet(`<h3>${esc(p.no != null ? p.no + " " : "")}${esc(p.name)}</h3><div class="note2">${p.age}歳　${esc(p.throws)}投${esc(p.bats)}打　${p.type === "pitcher" ? esc(p.role) : esc(POSN[p.pos] || p.pos)}　総合${p.ovr}${S.fat[id] ? "　疲れ" + Math.round(S.fat[id]) : ""}</div>${ab}${sk}${st}`);
+    let buy = "";
+    const mine = rosterIds(S.my).includes(id);
+    if (mine) {
+      const g = gi(id), pool = (S.xp[id] || 0) + S.team.xp;
+      buy = `<div class="lg">経験点で上げる（個人 ${(S.xp[id] || 0).toLocaleString()}＋チーム ${S.team.xp.toLocaleString()}）　等級：${Growth.GRADES[g]}（上限${Growth.GRADE_CAP[g]}）</div>
+        ${Growth.keysOf(p).map(([k, n]) => { const c = Growth.costUp(p, k), ok = Growth.canUp(p, k, g) && pool >= c; return `<button class="lrow" data-buy="${k}" ${ok ? "" : "disabled style='opacity:.45'"}><span class="nm">${esc(n)} ${Growth.valueOf(p, k)}${k === "velo" ? "km" : ""} → +1</span><span class="v">${isFinite(c) ? c.toLocaleString() : "-"}</span></button>`; }).join("")}
+        ${g < 4 ? `<button class="lrow" data-grade="1" ${pool >= Growth.GRADE_BUY[g + 1] ? "" : "disabled style='opacity:.45'"}><span class="nm">等級を${Growth.GRADES[g + 1]}に上げる（上限${Growth.GRADE_CAP[g + 1]}）</span><span class="v">${Growth.GRADE_BUY[g + 1].toLocaleString()}</span></button>` : ""}
+        ${p.type === "pitcher" && (p.pitches || []).length < 5 ? `<button class="lrow" data-newp="1" ${pool >= 1000 ? "" : "disabled style='opacity:.45'"}><span class="nm">新しい球種を覚える（変化量1）</span><span class="v">1,000</span></button>` : ""}
+        <div class="note2">個人の経験点から先に使い、足りない分はチーム経験点から使います</div>`;
+    }
+    A().sheet(`<h3>${esc(p.no != null ? p.no + " " : "")}${esc(p.name)}</h3><div class="note2">${p.age}歳　${esc(p.throws)}投${esc(p.bats)}打　${p.type === "pitcher" ? esc(p.role) : esc(POSN[p.pos] || p.pos)}　総合${p.ovr}${S.fat[id] ? "　疲れ" + Math.round(S.fat[id]) : ""}</div>${ab}${sk}${st}${buy}`);
+    const pay = c => { const a = Math.min(S.xp[id] || 0, c); S.xp[id] = (S.xp[id] || 0) - a; S.team.xp -= c - a; };
+    $$("#msheetIn [data-buy]").forEach(b => b.onclick = () => { const k = b.dataset.buy, c = Growth.costUp(P(id), k); if ((S.xp[id] || 0) + S.team.xp < c || !Growth.canUp(P(id), k, gi(id))) return; pay(c); setP(Growth.up(P(id), k)); S.grade[id] = gi(id); save(); playerDetail(id); });
+    $$("#msheetIn [data-grade]").forEach(b => b.onclick = () => { const g = gi(id), c = Growth.GRADE_BUY[g + 1]; if ((S.xp[id] || 0) + S.team.xp < c) return; pay(c); S.grade[id] = g + 1; save(); playerDetail(id); });
+    $$("#msheetIn [data-newp]").forEach(b => b.onclick = () => {
+      const q = P(id), have = new Set((q.pitches || []).map(x => x.name)), cand = Growth.PITCH_NAMES.filter(n => !have.has(n) && E.PITCH_TYPES[n]);
+      if (!cand.length) return alert("覚えられる球種がありません");
+      const name = prompt(`覚える球種（${cand.join("・")}）`, cand[0]); if (!name || !cand.includes(name)) return;
+      if ((S.xp[id] || 0) + S.team.xp < 1000) return;
+      pay(1000); const r = Object.assign({}, q, { pitches: (q.pitches || []).map(x => Object.assign({}, x)).concat([{ name, brk: 1 }]) }); r.ovr = Growth.ovr(r); setP(r); save(); playerDetail(id);
+    });
   }
   function renderMore() {
-    $("#pBody").innerHTML = `<div class="card"><h4>補強</h4><div class="note2">トレード・スカウト・ミッション・ショップ・練習と経験点は、あとの段階で作ります</div></div>`;
+    const D = daily();
+    const G2 = S.goals && S.goals.di === S.di ? S.goals.list : null;
+    const item = (id, name, eff, price, dis) => `<button class="lrow" data-shop="${id}" ${S.team.funds >= price && !dis ? "" : "disabled style='opacity:.45'"}><span class="nm">${name}<small style="display:block;font-size:11px;color:rgba(255,255,255,.6)">${eff}</small></span><span class="v">${price.toLocaleString()}</span></button>`;
+    $("#pBody").innerHTML = `
+      <div class="card"><div class="row"><h4>チームの財布</h4></div>
+        <div class="row"><span>チーム経験点</span><b>${S.team.xp.toLocaleString()}</b></div><div class="row"><span>資金</span><b>${S.team.funds.toLocaleString()}</b></div>
+        <div class="grid2"><button class="mbtn sub" id="cvF" ${S.team.funds >= 1000 ? "" : "disabled"}>資金1,000→経験点100</button><button class="mbtn sub" id="cvX" ${S.team.xp >= 100 ? "" : "disabled"}>経験点100→資金500</button></div>
+        <button class="mbtn sub" id="giveX">チーム経験点を選手に渡す</button></div>
+      <div class="card"><h4>ミッション</h4>
+        <div class="lg2">今日（${esc(D.date)}）のデイリー</div>${D.list.map(m => `<div class="row"><span>${m.done ? "✅" : "⬜"} ${esc(m.t)}</span><span class="v">${m.prog}/${m.goal}</span></div>`).join("")}
+        ${G2 ? `<div class="lg2">次の試合の達成目標（手動で操作した試合だけ）</div>${G2.map(g => `<div class="row"><span>${esc(GOALS[g])}</span><span class="v">経験点30・資金200</span></div>`).join("")}` : ""}
+        <div class="lg2">シーズン目標</div>
+        <div class="row"><span>Aクラス入り</span><span class="v">経験点2,000・資金10,000</span></div><div class="row"><span>リーグ優勝</span><span class="v">経験点5,000・資金20,000</span></div>
+        <div class="row"><span>CS突破</span><span class="v">経験点10,000</span></div><div class="row"><span>個人タイトル1つ</span><span class="v">経験点3,000・資金5,000</span></div></div>
+      <div class="card"><h4>ショップ（資金で買う）</h4>
+        ${item("trP", "練習（個人）", "選手1人、7試合、経験点×1.5", 3000)}
+        ${item("trT", "練習（チーム）", "全員、3試合、経験点×1.3", 8000)}
+        ${item("fat", "疲労回復", "選手1人の疲れ-50", 1000)}
+        ${item("scP", "スカウト（選手）", "CPU選手か新人候補1人の詳細（次の段階で使えるようになります）", 1000, true)}
+        ${item("scT", "スカウト（球団）", "CPU球団1つの全選手の詳細（次の段階）", 15000, true)}
+        ${item("scA", "スカウト（候補追加）", "新人候補が5人増える（次の段階）", 10000, true)}
+        <div class="note2">治療・調子アップは、ケガと調子の仕組みを入れたあとに売ります</div></div>
+      <div class="card"><h4>トレード・スカウト</h4><div class="note2">次の段階で作ります</div></div>`;
+    $("#cvF").onclick = () => { if (S.team.funds < 1000) return; S.team.funds -= 1000; S.team.xp += 100; save(); render(); };
+    $("#cvX").onclick = () => { if (S.team.xp < 100) return; S.team.xp -= 100; S.team.funds += 500; save(); render(); };
+    $("#giveX").onclick = () => pickPlayer("経験点を渡す選手", id => { const v = Number(prompt(`${P(id).name}に渡す経験点（チーム ${S.team.xp}）`, Math.min(500, S.team.xp))); if (!(v > 0) || v > S.team.xp) return; S.team.xp -= v; S.xp[id] = (S.xp[id] || 0) + v; spendAuto(id); save(); render(); });
+    $$("#pBody [data-shop]").forEach(b => b.onclick = () => {
+      const k = b.dataset.shop, price = { trP: 3000, trT: 8000, fat: 1000 }[k];
+      if (S.team.funds < price) return;
+      if (k === "trT") { S.team.funds -= price; S.boost.team = (S.boost.team || 0) + 3; save(); render(); return; }
+      pickPlayer(k === "trP" ? "練習する選手" : "疲れを取る選手", id => {
+        S.team.funds -= price;
+        if (k === "trP") S.boost.p[id] = (S.boost.p[id] || 0) + 7;
+        else { const f = (S.fat[id] || 0) - 50; if (f > 0.5) S.fat[id] = f; else delete S.fat[id]; }
+        save(); render();
+      });
+    });
+  }
+  function pickPlayer(title, cb) {
+    const ids = rosterIds(S.my).slice().sort((a, b) => P(b).ovr - P(a).ovr);
+    A().sheet(`<h3>${esc(title)}</h3>${ids.map(id => `<button class="lrow" data-pp="${id}"><span class="nm">${esc(P(id).name)}</span><span class="v">総合${P(id).ovr}${S.fat[id] ? "・疲れ" + Math.round(S.fat[id]) : ""}${S.boost.p[id] ? "・練習中" : ""}</span></button>`).join("")}`);
+    $$("#msheetIn [data-pp]").forEach(b => b.onclick = () => { A().closeSheet(); cb(b.dataset.pp); });
   }
 
   // ================= 新しくペナント =================
@@ -504,5 +862,5 @@
   }
   function slotLabel(s) { const d = s.days[Math.min(s.di, s.days.length - 1)]; return `${TB[s.my].short}・${s.year}年 ${parseD(d.date).getMonth() + 1}月`; }
 
-  window.Pennant = { newPennant, open, heroHTML, slotLabel, _state: () => S, _playDay: playDay, _PL: () => PL };
+  window.Pennant = { newPennant, open, heroHTML, slotLabel, _state: () => S, _playDay: playDay, _postDay: postDay, _allStar: allStarGame, _PL: () => PL };
 })();

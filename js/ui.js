@@ -382,8 +382,15 @@
       if (ui.timeReq) await runTime();
       if (token !== runToken) return;
       if (mode === "auto") await autoStep(token);
-      else if (G.half === userSide) await manualBat(token);
-      else await manualPitch(token);
+      else {
+        // 手動で遊んだ量（ミッション用）：打席・安打・投げたアウト
+        const M = G._man || (G._man = { pa: 0, hits: 0, outs: 0, any: false, allManual: true });
+        const outsAbs = () => ((G.inning - 1) * 2 + G.half) * 3 + G.outs;
+        const myPA = () => { let n = 0; for (const p of G.side[userSide].team.players) { const s = G.stats.get(p.id); if (s) n += s.pa; } return n; };
+        const bat = G.half === userSide, pa0 = myPA(), h0 = G.side[userSide].hits, o0 = outsAbs();
+        if (bat) await manualBat(token); else await manualPitch(token);
+        if (G) { M.any = true; if (bat) { M.pa += myPA() - pa0; M.hits += G.side[userSide].hits - h0; } else M.outs += Math.max(0, outsAbs() - o0); }
+      }
       if (token !== runToken) return;
       renderFeed();
     }
@@ -396,6 +403,7 @@
 
   // ---- 自動 ----
   async function autoStep(token) {
+    if (G) (G._man || (G._man = { pa: 0, hits: 0, outs: 0, any: false, allManual: true })).allManual = false;
     setFeed(false); hideBatUI();
     $("#hint").textContent = ""; inp.mode = null; ui.showAim = false;
     $("#ticker").classList.add("on");

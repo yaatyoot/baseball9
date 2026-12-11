@@ -189,7 +189,7 @@
           used: new Set(inGame),
           bench: t.players.filter(p => p.type === "batter" && !inGame.has(p.id)),
           bullpen: t.players.filter(p => p.type === "pitcher" && p.id !== sp.id),
-          bat: 0,
+          bat: 0, startIds: order.map(o => o.player.id).concat([sp.id]),
           runs: 0, hits: 0, errors: 0,
           lineScore: [],
         };
@@ -407,7 +407,7 @@
       const strip = t => Object.assign({}, t, { players: t.players.map(p => { const q = Object.assign({}, p); delete q.base; return q; }) });
       return {
         v: 1, teams: this.teams.map(strip),
-        side: this.side.map(sd => ({ order: sd.order.map(o => ({ id: o.player.id, pos: o.pos })), pitcher: sd.pitcher.id, used: Array.from(sd.used), bench: sd.bench.map(id), bullpen: sd.bullpen.map(id), bat: sd.bat, runs: sd.runs, hits: sd.hits, errors: sd.errors, lineScore: sd.lineScore.slice() })),
+        side: this.side.map(sd => ({ order: sd.order.map(o => ({ id: o.player.id, pos: o.pos })), pitcher: sd.pitcher.id, used: Array.from(sd.used), bench: sd.bench.map(id), bullpen: sd.bullpen.map(id), bat: sd.bat, startIds: sd.startIds, runs: sd.runs, hits: sd.hits, errors: sd.errors, lineScore: sd.lineScore.slice() })),
         bases: this.bases.map(id), stats: Array.from(this.stats.entries()), pitchStats: Array.from(this.pitchStats.entries()), log: this.log.slice(-400),
         f: { inning: this.inning, half: this.half, outs: this.outs, balls: this.balls, strikes: this.strikes, over: this.over, winner: this.winner, pa: this.pa, paPitch: this.paPitch, runsThisHalf: this.runsThisHalf, strategy: this.strategy, calm: this.calm, visits: this.visits, regIn: this.regIn, maxInning: this.maxInning, lvl: this.lvl, cpuSides: this.cpuSides, park: this.park, shift: this.shift },
       };
@@ -417,7 +417,7 @@
       g.teams = d.teams;
       const all = {}; d.teams.forEach(t => t.players.forEach(p => { all[p.id] = p; }));
       const P = id => id == null ? null : all[id];
-      g.side = d.side.map((s, i) => ({ team: d.teams[i], order: s.order.map(o => ({ player: P(o.id), pos: o.pos })), pitcher: P(s.pitcher), used: new Set(s.used), bench: s.bench.map(P), bullpen: s.bullpen.map(P), bat: s.bat, runs: s.runs, hits: s.hits, errors: s.errors, lineScore: s.lineScore }));
+      g.side = d.side.map((s, i) => ({ team: d.teams[i], order: s.order.map(o => ({ player: P(o.id), pos: o.pos })), pitcher: P(s.pitcher), used: new Set(s.used), bench: s.bench.map(P), bullpen: s.bullpen.map(P), bat: s.bat, startIds: s.startIds || [], runs: s.runs, hits: s.hits, errors: s.errors, lineScore: s.lineScore }));
       g.bases = d.bases.map(P); g.stats = new Map(d.stats); g.pitchStats = new Map(d.pitchStats); g.log = d.log;
       Object.assign(g, d.f);
       g.stealPlan = null;

@@ -55,9 +55,18 @@
       away: { body: "#0a2a5e", pants: "#8a8d93", lines: "#98c145", text: "#ffffff", textEdge: "#98c145", cap: "#0a2a5e", capBill: "#0a2a5e", under: "#0a2a5e", sock: "#0a2a5e", belt: "#0a2a5e", chest: "TOKYO", chestNo: false },
     },
   };
+  // オールスター（両リーグの選抜）
+  UNIFORMS.allstar_pa = {
+    home: { body: "#f3f3f0", pants: "#f3f3f0", lines: "#0b3d91", lines2: "#e0b000", text: "#0b3d91", textEdge: "#e0b000", cap: "#0b3d91", capBill: "#0b3d91", under: "#0b3d91", sock: "#0b3d91", belt: "#0b3d91", chest: "PACIFIC", chestNo: false },
+    away: { body: "#0b3d91", pants: "#f3f3f0", lines: "#e0b000", text: "#ffffff", textEdge: "#e0b000", cap: "#0b3d91", capBill: "#0b3d91", under: "#0b3d91", sock: "#0b3d91", belt: "#0b3d91", chest: "PACIFIC", chestNo: false },
+  };
+  UNIFORMS.allstar_se = {
+    home: { body: "#f3f3f0", pants: "#f3f3f0", lines: "#c62828", lines2: "#1a1a1a", text: "#c62828", textEdge: "#1a1a1a", cap: "#c62828", capBill: "#c62828", under: "#c62828", sock: "#c62828", belt: "#c62828", chest: "CENTRAL", chestNo: false },
+    away: { body: "#c62828", pants: "#f3f3f0", lines: "#ffffff", text: "#ffffff", textEdge: "#1a1a1a", cap: "#c62828", capBill: "#c62828", under: "#c62828", sock: "#c62828", belt: "#c62828", chest: "CENTRAL", chestNo: false },
+  };
   const DEFAULT_UNI = { home: UNIFORMS.hawks.home, away: { ...UNIFORMS.hawks.away } };
   function uniformOf(team, home) {
-    const u = UNIFORMS[team && team.key] || DEFAULT_UNI;
+    const u = (team && team.uniform) || UNIFORMS[team && team.key] || DEFAULT_UNI;
     return home ? u.home : u.away;
   }
 
