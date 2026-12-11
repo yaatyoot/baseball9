@@ -59,7 +59,8 @@
   function initTitle() {
     const ts = $("#teamSel");
     ts.innerHTML = "";
-    TEAMS.forEach((t, i) => {
+    // 試作版の対戦はソフトバンク対オリックスだけ（ほかの球団は1試合・ペナントの画面ができたら選べるようにする）
+    TEAMS.slice(0, 2).forEach((t, i) => {
       const b = document.createElement("button");
       b.className = "teamBtn" + (i === setup.team ? " sel" : "");
       b.innerHTML = `<i class="chip" style="background:${t.color}"></i>${t.short}`;
